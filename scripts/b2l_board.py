@@ -34,7 +34,7 @@ BOARDS = {
         'dt_evidence': 'beyond1lte-8g-dt.json',
         'ram_end': 0x9FD800000,
         'absent_ddr': ((0xBAB00000, 0x5500000), (0xE0000000, 0x1900000)),
-        'panel': (1440, 3040), 'fb_logical': (880, 1912), 'display_scale': 2,
+        'panel': (1440, 3040), 'fb_logical': (750, 1624), 'display_scale': 2,
     },
     # Galaxy S10e, 6 GiB (docs/device-facts-beyond0lte.md). DT revision 25:
     # same low banks, HSI2C10/sec_ts address (chip Y761) and reserved memory
@@ -50,10 +50,10 @@ BOARDS = {
         'ram_end': 0x97E000000,
         'absent_ddr': ((0xBAB00000, 0x5500000), (0xE0000000, 0x1900000),
                        (0x980000000, 0x80000000)),
-        # iOS lays out for the iPhone17,2 identity (440 x 956 pt): the canvas must be
-        # 880 x 1912 @2x as on the S10. 750 x 1584 (the panel's own aspect) left the bottom
-        # of SpringBoard unrendered on the first boot; 880 x 1912 stretches ~3 % in width.
-        'panel': (1080, 2280), 'fb_logical': (880, 1912), 'display_scale': 2,
+        # iOS lays out for the iPhone X identity (375 x 812 pt): the canvas must be
+        # 750 x 1624 @2x as on the S10. The panel's own aspect (750 x 1584) left the bottom
+        # of SpringBoard unrendered on the first boot; 750 x 1624 stretches ~2.5 % in width.
+        'panel': (1080, 2280), 'fb_logical': (750, 1624), 'display_scale': 2,
     },
 }
 

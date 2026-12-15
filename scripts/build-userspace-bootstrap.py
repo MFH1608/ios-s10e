@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory(prefix='b2l-app-bootstrap-') as td:
  job=plistlib.dumps({'Label':'dev.b2l.system-app-bootstrap-v4','ProgramArguments':['/usr/local/libexec/b2l-system-app-bootstrap-v4'],'RunAtLoad':True,'UserName':'root','ProcessType':'Background','LowPriorityIO':True,'StandardOutPath':'/private/var/log/b2l-system-app-bootstrap-v4.log','StandardErrorPath':'/private/var/log/b2l-system-app-bootstrap-v4.log'},fmt=plistlib.FMT_XML)
  # Read the exact source launch cache from the local prepared IPSW image, or (CI, no
  # root image) from B2L_LAUNCHD_PLIST: /System/Library/xpc/launchd.plist taken unmodified
- # from the same 23G90 OS image (tools/b1l/ipsw-launchd.sh).
+ # from the same 20H392 OS image (tools/b1l/ipsw-launchd.sh).
  # Only the private generated header contains Apple cache data.
  cache_path='/System/Library/xpc/launchd.plist';source=None
  if os.environ.get('B2L_LAUNCHD_PLIST'):

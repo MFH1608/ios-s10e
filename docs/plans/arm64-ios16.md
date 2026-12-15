@@ -123,25 +123,42 @@ These do not depend on the deep re-port and can land on this branch early.
 
 ## 6. Identity values that must be derived `[DERIVE]`
 
-Do not hard-code these from memory. Read them from the 16.7.16 IPSW:
+Do not hard-code these from memory. Read them from the 16.7.16 IPSW.
 
-- `Firmware/all_flash/DeviceTree.d22ap.im4p` → `acoustic-id` (the analogue of D94's
-  `8017`/`AID8017`), and the board/`target-type` (`D22`).
-- MobileGestalt `artwork-device-subtype` for iPhone X (the current tree hard-codes
-  `2868`, which is the iPhone 16 Pro Max value).
-- `/product` `product-id` used by `B2LPlatformExpert` for audiomxd (D94 uses `0x2b`).
-- `hw.targettype` used for UIKit `EventTimingProfiles/<hw.targettype>.*.plist`.
+**Derived (from `Firmware/all_flash/DeviceTree.d22ap.im4p`, 20H392), now in the tree:**
 
-Then update, consistently:
+| Property | D94 (iOS 26, old) | **D22 (iPhone X, new)** |
+| --- | --- | --- |
+| `target-type` (root) | `D94` | **`D22`** |
+| `hw.machine` / `model` | `iPhone17,2` | **`iPhone10,3`** |
+| `product-name` / `product-description` | `iPhone 16 Pro Max` | **`iPhone X`** |
+| `artwork-device-subtype` | `2868` (0xb34) | **`2436` (0x984)** |
+| `artwork-scale-factor` | 3 (presented @2x here) | **3 (presented @2x here)** |
+| `product-id` (20 bytes) | `T8tXo…` | **`fd 07 9b 29 81 44 a7 de b4 d7 c8 7f ef 3e b4 74 d8 f0 e7 eb`** |
+| `/product/audio` `acoustic-id` | `0x1f51` (8017) | **absent** (no such node) |
 
-- `uefi/XnuLoader/DeviceTree.c` — root `model`, `target-type`, `/product`
-  `product-name`, `model`, `product-description`, `artwork-device-subtype`,
-  `artwork-scale-factor`.
-- `xnu-overlay/iokit/Kernel/arm/B2LPlatformExpert.cpp` — the forced root compatible
-  `D94AP\0iPhone17,2` → `D22AP\0iPhone10,3`; product-id / acoustic-id.
+Consequences already applied: `artwork-device-subtype` = 2436 in
+`uefi/XnuLoader/DeviceTree.c`; `B2LPlatformExpert.cpp` forces `D22AP`/`iPhone10,3`
+and the D22 `product-id`; the `acoustic-id` injection is now off by default
+(`b2l_audio_acoustic=1` restores the D94 `8017`), because iOS 16's D22AP tree has
+none and that generation identifies the phone by `product-id`.
+
+Still to check against the image (not guessed):
+
+- `graphics-featureset-class` is really `APPLE4` for D22, but the tree keeps the
+  conservative `GLES2,0` (the port presents no Apple GPU asset); confirm this is
+  still the right trade-off on iOS 16.
+- `MobileGestalt` cache pins (`b2l_amfi_cache_pins.h`) and the `SystemAppMigrator`
+  ABI (`userspace/system-app-bootstrap.m`) are 23G90-specific and need the 20H392
+  equivalents.
+- `scripts/build-userspace-bootstrap.py` requires an **arm64e** bootstrap subtype;
+  the arm64 target needs an arm64 build of it.
+
+Then keep these consistent:
+
 - `xnu-overlay/bsd/kern/b2l_profile_cache.h`, `b2l_amfi_cache_pins.h`.
-- `tests/device_tree_test.c` — the identity assertions (`iPhone 16 Pro Max`, `D94`,
-  `2868`, `iPhone17,2`).
+- `tests/device_tree_test.c` — the identity assertions (done: iPhone X / D22 /
+  2436 / iPhone10,3).
 
 ## 7. Display decision
 

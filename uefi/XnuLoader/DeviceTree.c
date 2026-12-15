@@ -75,11 +75,11 @@ int b2l_build_device_tree(void *buffer, b2l_size capacity,
     root = begin(&w, 0, "device-tree");
     /* hw.product/hw.machine feed MobileGestalt ProductType and DeviceClass.
      * Keep Samsung compatible for the actual B2L driver match. */
-    text_prop(&w, &root, "model", "iPhone17,2");
+    text_prop(&w, &root, "model", "iPhone10,3");
     /* UIKit builds EventTimingProfiles/<hw.targettype>.<kind>.plist.
-     * Select the D94 resources actually shipped in this source image. The
+     * Select the D22 resources actually shipped in this source image. The
      * Samsung driver-compatible property and physical hardware stay separate. */
-    text_prop(&w, &root, "target-type", "D94");
+    text_prop(&w, &root, "target-type", "D22");
     text_prop(&w, &root, "compatible", "samsung,beyond2lte");
     prop(&w, &root, "#address-cells", &two, 4);
     prop(&w, &root, "#size-cells", &two, 4);
@@ -128,17 +128,18 @@ int b2l_build_device_tree(void *buffer, b2l_size capacity,
     end(&w, &chosen);
     /* The board has a product node even though it is not an Apple product. */
     product = begin(&w, &root, "product");
-    text_prop(&w, &product, "product-name", "iPhone 16 Pro Max");
-    text_prop(&w, &product, "model", "iPhone17,2");
+    text_prop(&w, &product, "product-name", "iPhone X");
+    text_prop(&w, &product, "model", "iPhone10,3");
     text_prop(&w, &product, "board-config", "beyond2lte");
     /* Native MobileGestalt reads artwork traits from /product, independently
-     * of hw.machine. Product/idiom/subtype/scale follow the source d94ap
-     * asset profile; the physical framebuffer geometry remains c->video.
-     * Our BGRA CPU path is sRGB and has no Apple Metal device. Select only
-     * the source profile's oldest artwork fallback, not APPLE9 assets.
-     * Artwork tags do not register a GPU or advertise API availability. */
-    b2l_u32 artwork_subtype = 2868, artwork_scale = B2L_DISPLAY_SCALE;
-    text_prop(&w, &product, "product-description", "iPhone 16 Pro Max");
+     * of hw.machine. Product/idiom/subtype/scale follow the source d22ap
+     * asset profile (subtype 0x984 = 2436, DeviceTree.d22ap of 20H392); the
+     * physical framebuffer geometry remains c->video. Our BGRA CPU path is
+     * sRGB and has no Apple Metal device. Select only the source profile's
+     * oldest artwork fallback, not APPLE4 assets. Artwork tags do not
+     * register a GPU or advertise API availability. */
+    b2l_u32 artwork_subtype = 2436, artwork_scale = B2L_DISPLAY_SCALE;
+    text_prop(&w, &product, "product-description", "iPhone X");
     text_prop(&w, &product, "artwork-device-idiom", "phone");
     prop(&w, &product, "artwork-device-subtype", &artwork_subtype, sizeof(artwork_subtype));
     prop(&w, &product, "artwork-scale-factor", &artwork_scale, sizeof(artwork_scale));

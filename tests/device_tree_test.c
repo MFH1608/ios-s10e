@@ -77,15 +77,15 @@ static size_t decode(const unsigned char *buf, size_t size, size_t off,
         if (!strcmp(name,"timebase-frequency")) assert(len==4 && read32(buf+off)==26000000);
         if (!strcmp(name,"state")) { assert(node_name); const char *v=!strcmp(node_name,"cpu0")?"running":"stopped"; assert(len==8 && !memcmp(buf+off,v,8)); }
         assert(strcmp(name,"chip-id") && strcmp(name,"unique-chip-id") && strcmp(name,"board-id"));
-        if (!strcmp(name,"product-name")) assert(len==sizeof("iPhone 16 Pro Max") && !memcmp(buf+off,"iPhone 16 Pro Max",len));
-        if (!strcmp(name,"product-description")) assert(depth==1 && node_name && !strcmp(node_name,"product") && len==sizeof("iPhone 16 Pro Max") && !memcmp(buf+off,"iPhone 16 Pro Max",len));
+        if (!strcmp(name,"product-name")) assert(len==sizeof("iPhone X") && !memcmp(buf+off,"iPhone X",len));
+        if (!strcmp(name,"product-description")) assert(depth==1 && node_name && !strcmp(node_name,"product") && len==sizeof("iPhone X") && !memcmp(buf+off,"iPhone X",len));
         if (!strcmp(name,"artwork-device-idiom")) assert(len==sizeof("phone") && !memcmp(buf+off,"phone",len));
-        if (!strcmp(name,"artwork-device-subtype")) assert(len==4 && read32(buf+off)==2868);
+        if (!strcmp(name,"artwork-device-subtype")) assert(len==4 && read32(buf+off)==2436);
         if (!strcmp(name,"artwork-scale-factor")) assert(len==4 && read32(buf+off)==3);
         if (!strcmp(name,"artwork-display-gamut")) assert(len==sizeof("sRGB") && !memcmp(buf+off,"sRGB",len));
         if (!strcmp(name,"graphics-featureset-class") || !strcmp(name,"graphics-featureset-fallbacks")) assert(len==sizeof("GLES2,0") && !memcmp(buf+off,"GLES2,0",len));
-        if (!strcmp(name,"target-type")) { ++target_type_properties; assert(depth==0 && len==sizeof("D94") && !memcmp(buf+off,"D94",len)); }
-        if (!strcmp(name,"model")) assert(len==sizeof("iPhone17,2") && !memcmp(buf+off,"iPhone17,2",len));
+        if (!strcmp(name,"target-type")) { ++target_type_properties; assert(depth==0 && len==sizeof("D22") && !memcmp(buf+off,"D22",len)); }
+        if (!strcmp(name,"model")) assert(len==sizeof("iPhone10,3") && !memcmp(buf+off,"iPhone10,3",len));
         if (!strcmp(name,"compatible") && depth==0) assert(len==sizeof("samsung,beyond2lte") && !memcmp(buf+off,"samsung,beyond2lte",len));
         if (!strcmp(name,"home-button-type")) assert(depth==1 && node_name && !strcmp(node_name,"buttons") && len==4 && read32(buf+off)==2);
         if (!strcmp(name,"device_type")) assert(len && buf[off+len-1]==0);

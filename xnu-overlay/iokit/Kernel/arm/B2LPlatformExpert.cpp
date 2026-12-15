@@ -135,24 +135,24 @@ B2LPlatformExpert::start(IOService *provider)
     /* B1L-0274: hw.model/hw.target (getModelName = first "compatible" of the root) is what MobileGestalt's
      * HWModelStr and MGGetProductType come from; "samsung,beyond2lte" gave product type 0xffffffff, so
      * audiomxd ("ProductID is not defined in GetProductType()": no routing database, no sound) and
-     * bluetoothd knew no platform. As a real D94 (and ios-pipa's D22AP root): "D94AP", "iPhone17,2"
+     * bluetoothd knew no platform. As a real D22 (the ios-pipa D22AP root too): "D22AP", "iPhone10,3"
      * first, the Samsung string kept after them for the B2L drivers. MobileGestalt's cache is renewed
      * once (b2l_profile_cache.h v6). Kill switch: boot-arg b2l_hw_model=0. */
     {
         int on=1;PE_parse_boot_argn("b2l_hw_model",&on,sizeof(on));
         OSData *c=OSDynamicCast(OSData,provider->getProperty("compatible"));
         bool done=false;
-        if(on&&c&&c->getLength()&&strncmp((const char *)c->getBytesNoCopy(),"D94AP",6)){
-            static const char head[]="D94AP\0iPhone17,2";   /* sizeof includes the final NUL */
+        if(on&&c&&c->getLength()&&strncmp((const char *)c->getBytesNoCopy(),"D22AP",6)){
+            static const char head[]="D22AP\0iPhone10,3";   /* sizeof includes the final NUL */
             OSData *n=OSData::withCapacity((unsigned)(sizeof(head)+c->getLength()));
             if(n&&n->appendBytes(head,sizeof(head))&&n->appendBytes(c)){provider->setProperty("compatible",n);done=true;}
             if(n)n->release();
         }
         if(on&&!provider->getProperty("target-sub-type")){
-            OSData *t=OSData::withBytes("D94AP",6);if(t){provider->setProperty("target-sub-type",t);t->release();}
+            OSData *t=OSData::withBytes("D22AP",6);if(t){provider->setProperty("target-sub-type",t);t->release();}
         }
         char m[32]="";getModelName(m,sizeof(m));
-        IOLog("B2L: root compatible %s; hw.model %s\n",on?(done?"now D94AP, iPhone17,2, samsung,beyond2lte":"left"):"left (b2l_hw_model=0)",m);
+        IOLog("B2L: root compatible %s; hw.model %s\n",on?(done?"now D22AP, iPhone10,3, samsung,beyond2lte":"left"):"left (b2l_hw_model=0)",m);
     }
     /* B1L-0273 (audio): iOS 26's VirtualAudio knows the phone by IODeviceTree:/product/audio acoustic-id
      * (iPhone17,2 = 8017, DeviceTree.d94ap of 23G90); without it: "Product with Acoustic ID '0' is not handled",
@@ -177,28 +177,32 @@ B2LPlatformExpert::start(IOService *provider)
                 }
             }
             /* B1L-0275: MGGetProductType() matches /product product-id (20 bytes) against its model table;
-             * without it VirtualAudio gets ProductID 0 even with hw.model D94AP (0274). Value = D94's public
-             * per-model id (DeviceTree.d94ap, 23G90) -> MG type 0x13b8c89e -> VirtualAudio ProductID 0x2b.
+             * without it VirtualAudio gets ProductID 0 even with hw.model D22AP (0274). Value = D22's public
+             * per-model id (DeviceTree.d22ap, 20H392) -> MG type for iPhone X.
              * B1L-0276: off (0275: backboardd aborts, "CoreAnimation: Failed to create SILManager" once MG knows a D94).
              * B1L-0277: b2l_product_id = 0 off, 1 every process (0275), 2 (default) only audiomxd reads it
              * (IOUserClient.cpp b2l_hide_product_id). */
             if(i==0&&e){
                 int pid_on=2;PE_parse_boot_argn("b2l_product_id",&pid_on,sizeof(pid_on));
                 if(pid_on&&!e->getProperty("product-id")){
-                    static const uint8_t d94[20]={0x4f,0xcb,0x57,0xa0,0xbb,0x4e,0x68,0xfc,0x2a,0xe7,
-                                                  0x03,0x83,0x73,0x52,0x95,0xe2,0xa9,0xbc,0x69,0x19};
-                    OSData *v=OSData::withBytes(d94,sizeof(d94));
+                    static const uint8_t d22[20]={0xfd,0x07,0x9b,0x29,0x81,0x44,0xa7,0xde,0xb4,0xd7,
+                                                  0xc8,0x7f,0xef,0x3e,0xb4,0x74,0xd8,0xf0,0xe7,0xeb};
+                    OSData *v=OSData::withBytes(d22,sizeof(d22));
                     if(v){e->setProperty("product-id",v);v->release();}
                 }
-                IOLog("B2L AUDIO: /product product-id %s\n",!pid_on?"off (b2l_product_id=0)":!e->getProperty("product-id")?"FAILED":pid_on==1?"D94 set, every process":"D94 set, audiomxd only");
+                IOLog("B2L AUDIO: /product product-id %s\n",!pid_on?"off (b2l_product_id=0)":!e->getProperty("product-id")?"FAILED":pid_on==1?"D22 set, every process":"D22 set, audiomxd only");
             }
             parent->release();parent=e;
         }
-        if(parent&&!parent->getProperty("acoustic-id")){
+        /* iOS 16's D22AP tree carries no /product/audio acoustic-id (DeviceTree.d22ap of 20H392: only
+         * wireless-splitter/supports-always-listening); this generation identifies the phone by
+         * product-id instead. The D94-era 8017 value stays behind b2l_audio_acoustic=1. */
+        int ac_on=0;PE_parse_boot_argn("b2l_audio_acoustic",&ac_on,sizeof(ac_on));
+        if(ac_on&&parent&&!parent->getProperty("acoustic-id")){
             const uint32_t id=8017;OSData *v=OSData::withBytes(&id,sizeof(id));
             if(v){parent->setProperty("acoustic-id",v);v->release();}
         }
-        IOLog("B2L AUDIO: device tree /product/audio acoustic-id=8017 %s (nodes made %u)\n",on?(parent?"set":"FAILED"):"off (b2l_audio_adt=0)",made);
+        IOLog("B2L AUDIO: device tree /product/audio acoustic-id %s (nodes made %u)\n",!ac_on?"off (D22 has none)":parent&&parent->getProperty("acoustic-id")?"8017":"FAILED",made);
         if(parent)parent->release();
     }
     uint32_t sleepDisabled=0;
@@ -224,7 +228,7 @@ B2LPlatformExpert::start(IOService *provider)
 	}
 	/* S10e build 25: display brightness (B2LBacklight.h). Kill switch: boot-arg b2l_backlight=0. */
 	b2l_backlight_start(this);
-	IOLog("B2L: platform expert registered; software product iPhone17,2, Samsung B2L hardware\n");
+	IOLog("B2L: platform expert registered; software product iPhone10,3, Samsung B2L hardware\n");
 	return true;
 }
 

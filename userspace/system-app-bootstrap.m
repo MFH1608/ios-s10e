@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Explicit B2L development bootstrap for the shipped 23G90 migration plugin.
+// Explicit B2L development bootstrap for the shipped migration plugin.
+// Retargeted for the iOS 16.7.16 / 20H392 image (branch ios16-arm64); the
+// migration ABI must be re-checked against that image's SystemAppMigrator.
 // Never overrides its capability, eligibility, consent or trust-cache decisions.
 #import <Foundation/Foundation.h>
 #import <objc/message.h>
@@ -43,12 +45,12 @@ int main(void) {
  @autoreleasepool {
     char args[4096]={0};size_t argsLength=sizeof(args);
     if(sysctlbyname("kern.bootargs",args,&argsLength,NULL,0) || argsLength>sizeof(args) || !memchr(args,0,sizeof(args)) ||
-       !bootOption(args,"b2l_userspace_bootstrap=1") || !bootOption(args,"b2l_arm64e_compat=1") || !bootOption(args,"cs_enforcement_disable=1")) {
+       !bootOption(args,"b2l_userspace_bootstrap=1") || !bootOption(args,"cs_enforcement_disable=1")) {
         NSLog(@"B2L APPS: explicit development bootstrap mode absent");return 63;
     }
     char model[64]={0};size_t length=sizeof(model);
     NSDictionary *version=[NSDictionary dictionaryWithContentsOfFile:@"/System/Library/CoreServices/SystemVersion.plist"];
-    if(getuid()!=0 || sysctlbyname("hw.machine",model,&length,NULL,0) || strcmp(model,"iPhone17,2") || ![version[@"ProductBuildVersion"] isEqual:@"23G90"]) {
+    if(getuid()!=0 || sysctlbyname("hw.machine",model,&length,NULL,0) || strcmp(model,"iPhone10,3") || ![version[@"ProductBuildVersion"] isEqual:@"20H392"]) {
         NSLog(@"B2L APPS: unsupported owner/model/build; native migration not invoked");return 64;
     }
     // Serialize accidental duplicate launches without blocking another startup.
@@ -58,7 +60,7 @@ int main(void) {
     setvbuf(stderr,NULL,_IONBF,0);
     NSDictionary *previous=[NSDictionary dictionaryWithContentsOfFile:marker];
     NSUInteger before=installedCount();
-    if([previous[@"build"] isEqual:@"23G90"] && [previous[@"complete"] boolValue] && before>0) {
+    if([previous[@"build"] isEqual:@"20H392"] && [previous[@"complete"] boolValue] && before>0) {
         NSLog(@"B2L APPS: existing completed native migration preserved; installed=%lu",(unsigned long)before);return 0;
     }
     // Bounded retries: an incomplete attempt is retried at most three times
@@ -91,7 +93,7 @@ int main(void) {
     if(![items isKindOfClass:NSDictionary.class] || [items count]==0) {
         NSLog(@"B2L APPS: plugin found no staged apps; installed=%lu",(unsigned long)before);return 71;
     }
-    NSDictionary *attempt=@{@"build":@"23G90",@"attempted":@YES,@"attempts":@(attempts+1),@"complete":@NO,@"installedBefore":@(before),@"stagedCandidates":@([items count])};
+    NSDictionary *attempt=@{@"build":@"20H392",@"attempted":@YES,@"attempts":@(attempts+1),@"complete":@NO,@"installedBefore":@(before),@"stagedCandidates":@([items count])};
     if(![attempt writeToFile:marker atomically:YES]) {NSLog(@"B2L APPS: cannot persist attempt receipt");return 72;}
     NSLog(@"B2L APPS: invoking shipped SystemAppMigrator; staged=%lu installedBefore=%lu",(unsigned long)[items count],(unsigned long)before);
     BOOL result=NO;
