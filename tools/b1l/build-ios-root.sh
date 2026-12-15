@@ -1,21 +1,26 @@
 #!/bin/bash
-# Build the 32 GiB case-sensitive Journaled HFS+ iOS 26 root for the S10 port,
-# following beyond2lte-ios/docs/ios-userspace-root.md. Run with sudo:
+# Build the 32 GiB case-sensitive Journaled HFS+ iOS 16 (20H392, iPhone X) arm64
+# root for the S10 port, following beyond2lte-ios/docs/ios-userspace-root.md.
+# Run with sudo:
 #
 #   sudo bash build-ios-root.sh
 #
-# Reads the decrypted 23G90 images in ~/Developer/s10-port/ipsw-23G90 and writes
-# beyond2lte-ios/out/ipsw/ios26-userdata.hfs.img. Touches no phone.
+# Reads the 20H392 images in ~/Developer/s10-port/ipsw-20H392 and writes
+# beyond2lte-ios/out/ipsw/ios26-userdata.hfs.img (the name is kept for the rest
+# of the tooling; override with IOS_ROOT_IMAGE). 20H392 ships no AEA: the OS
+# member is a plain UDIF/LZFSE DMG and the two cryptexes are raw APFS containers,
+# so no key is fetched. A native arm64 userland needs no B1L-0250 PAC
+# translation: the dyld cache is copied exactly as shipped. Touches no phone.
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "run with sudo" >&2; exit 1; }
 user_home=$(eval echo "~${SUDO_USER:-$USER}")
 port="$user_home/Developer/s10-port"
-ipsw="$port/ipsw-23G90"
+ipsw="${IOS_IPSW_DIR:-$port/ipsw-20H392}"
 tools="$port/b1l-tools"
 repo="$port/beyond2lte-ios"
 python="$user_home/Developer/tools/mamba/envs/s10/bin/python3"
 out="$repo/out/ipsw"
-image="$out/ios26-userdata.hfs.img"
+image="${IOS_ROOT_IMAGE:-$out/ios26-userdata.hfs.img}"
 log="$out/build-ios-root.log"
 
 mkdir -p "$out"
@@ -29,20 +34,19 @@ if [[ -e "$image" ]]; then
 fi
 exec > >(tee "$log") 2>&1
 
-echo "== 0/7 decrypted IPSW images"
+echo "== 0/7 source images"
 if [[ ! -f "$ipsw/OS.dmg" || ! -f "$ipsw/SystemOS.dmg" || ! -f "$ipsw/AppOS.dmg" ]]; then
-  src="$user_home/Downloads/iPhone17,2_26.6.2_23G90_Restore.ipsw"
-  [[ -f "$src" ]] || { echo "missing $src" >&2; exit 1; }
+  # If 02-ios16-extract.sh was not run, take the three plain members straight
+  # from the IPSW (no AEA for 20H392). hdiutil attaches the UDIF OS/DMG and the
+  # raw APFS cryptexes alike.
+  src="$user_home/Downloads/iPhone10,3,iPhone10,6_16.7.16_20H392_Restore.ipsw"
+  [[ -f "$src" ]] || {
+    echo "missing $src (or place raw OS/SystemOS/AppOS.dmg in $ipsw)" >&2; exit 1; }
   mkdir -p "$ipsw"
-  unzip -o -q "$src" 094-95611-090.dmg.aea 094-96846-092.dmg.aea 094-96441-094.dmg -d "$ipsw"
-  for pair in "094-95611-090:OS" "094-96846-092:SystemOS"; do
-    name=${pair%%:*}; dst=${pair##*:}
-    head -c 65536 "$ipsw/$name.dmg.aea" > "$ipsw/$name.head"
-    key=$("$python" -I "$tools/aea-key.py" "$ipsw/$name.head")
-    aea decrypt -i "$ipsw/$name.dmg.aea" -o "$ipsw/$dst.dmg" -key-value "$key"
-    rm -f "$ipsw/$name.head"
-  done
-  mv "$ipsw/094-96441-094.dmg" "$ipsw/AppOS.dmg"
+  unzip -o -q "$src" 087-86698-044.dmg 087-86593-047.dmg 087-86715-047.dmg -d "$ipsw"
+  mv "$ipsw/087-86698-044.dmg" "$ipsw/OS.dmg"
+  mv "$ipsw/087-86593-047.dmg" "$ipsw/SystemOS.dmg"
+  mv "$ipsw/087-86715-047.dmg" "$ipsw/AppOS.dmg"
   chown -R "${SUDO_USER:-root}" "$ipsw"
 fi
 ls -la "$ipsw"/OS.dmg "$ipsw"/SystemOS.dmg "$ipsw"/AppOS.dmg
@@ -95,36 +99,42 @@ echo "== 5/7 prepare-ios-root.py (dry run, apply, verify)"
 "$python" -I "$repo/scripts/prepare-ios-root.py" "$root" --report "$out/prepare-report.json"
 "$python" -I "$repo/scripts/prepare-ios-root.py" "$root" --verify
 
-echo "== 5b/7 PAC translation (as B1L-0011/0012 did on the old root)"
-# static-work/out-0250: the original cache translated by nc-static apply (PACGA ABI v2, stub islands; corecrypto
-# excluded) plus the two MediaServices NOPs (B1L-0011); compared with static-work/orig: 2 unexpected changes, both
-# those NOPs (static-work/compare-0250.txt). Written in place: same size, inode and owner.
-cache_src="$port/static-work/out-0250"
-cache_orig="$port/static-work/orig"
-nc="$tools/static-translate/nc-static"
+echo "== 5b/7 dyld shared cache (arm64, shipped as-is)"
+# 20H392 carries only dyld_shared_cache_arm64 (+ .01.. subfiles). An arm64 cache
+# has no pointer-auth fixups, so there is nothing to rewrite (B1L-0250 was
+# 23G90/arm64e only). Step 4 already copied it in; confirm the bytes survived
+# copy-tree.py and leave them untouched.
+dyld_dir="$sysos/System/Library/Caches/com.apple.dyld"
 rel=private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld
-[[ -d "$cache_src" && -d "$cache_orig" && -x "$nc" ]] || { echo "missing out-0250, orig or nc-static" >&2; exit 1; }
+if compgen -G "$dyld_dir/dyld_shared_cache_arm64e*" >/dev/null; then
+  echo "arm64e cache under $dyld_dir; this branch builds the arm64 userland only" >&2
+  exit 1
+fi
+cache=()
+shopt -s nullglob
+for f in "$dyld_dir"/dyld_shared_cache_arm64*; do
+  case "$f" in *.atlas|*.symbols) continue;; esac
+  cache+=("$f")
+done
+shopt -u nullglob
+[[ ${#cache[@]} -ge 40 ]] || { echo "expected >=40 arm64 cache files, found ${#cache[@]}" >&2; exit 1; }
 n=0
-for f in "$cache_src"/dyld_shared_cache_arm64e*; do
+for f in "${cache[@]}"; do
   name=$(basename "$f"); dst="$root/$rel/$name"
   [[ -f "$dst" ]] || { echo "missing target $name" >&2; exit 1; }
-  cmp -s "$cache_orig/$name" "$dst" || { echo "$name in the image is not the original cache" >&2; exit 1; }
-  meta=$(stat -f '%u:%g %Lp %i' "$dst")
-  dd if="$f" of="$dst" bs=4m conv=notrunc 2>/dev/null
-  cmp -s "$f" "$dst" || { echo "verify failed: $name" >&2; exit 1; }
-  [[ $(stat -f '%u:%g %Lp %i' "$dst") == "$meta" ]] || { echo "metadata changed: $name" >&2; exit 1; }
+  cmp -s "$f" "$dst" || { echo "$name in the image is not the shipped cache" >&2; exit 1; }
   n=$((n + 1))
 done
-echo "cache files translated: $n"
-echo "standalone arm64e Mach-O files (outside the cache and /private/var, plus the 50 staged apps the kernel"
-echo "moves to /Applications, B1L-0018/0024), in place"
-macho_files() {
-  find "$root" -xdev -type f -size +8k ! -path '*/com.apple.dyld/*' ! -path "$root/private/var/*" -print0
-  find "$root/private/var/staged_system_apps" -xdev -type f -size +8k -print0
-}
-macho_files | xargs -0 "$nc" macho-apply | awk '/^macho-apply|^MACHO|^  /' | sort | uniq -c | sort -rn | head -20
-echo "check: no convertible words left"
-macho_files | xargs -0 "$nc" macho 2>/dev/null | grep -E 'MACHO TOTAL' | sort | uniq -c
+echo "arm64 cache files in place: $n"
+echo "standalone Mach-Os (outside the cache, /private/var and the staged apps): arm64, no rewrite"
+nc="$tools/static-translate/nc-static"
+if [[ -x "$nc" ]]; then
+  macho_files() {
+    find "$root" -xdev -type f -size +8k ! -path '*/com.apple.dyld/*' ! -path "$root/private/var/*" -print0
+    [[ ! -d "$root/private/var/staged_system_apps" ]] || find "$root/private/var/staged_system_apps" -xdev -type f -size +8k -print0
+  }
+  macho_files | xargs -0 "$nc" macho 2>/dev/null | grep -E 'MACHO TOTAL' | sort | uniq -c || true
+fi
 
 echo "== 6/7 unmount and fsck"
 sync

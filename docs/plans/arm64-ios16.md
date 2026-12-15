@@ -113,12 +113,15 @@ These do not depend on the deep re-port and can land on this branch early.
    the "23G90 launchd.plist" cache key/steps to `20H392` so the bootstrap
    (`scripts/build-userspace-bootstrap.py`) is derived from the 16.7.16 image.
    **Keep** the KDK and `SDKVERSION=26.5`: the kernel is still xnu-12377 (strategy A).
-3. **`tools/b1l/linux/build-ios-root.sh`** — **done** (`c2f32bd`): reads
+3. **`tools/b1l/linux/build-ios-root.sh`** — **done** (`ae873a0`): reads
    `WORK/ipsw-20H392`, takes the **arm64** cache (`dyld_shared_cache_arm64` + 42
    subfiles, 43 total), asserts no `_arm64e` cache exists, and copies it as shipped
    instead of running `nc-static apply` (B1L-0250) / the MediaServices `nop-call`.
-   The macOS `tools/b1l/build-ios-root.sh` still targets 23G90/arm64e; it is not on
-   the Linux build path and is left for a follow-up.
+   The macOS `tools/b1l/build-ios-root.sh` is **now retargeted too**: 20H392, no AEA
+   (unzips the three plain members and lets `hdiutil` attach the UDIF/raw-APFS images),
+   same arm64-cache assertion, name kept `ios26-userdata.hfs.img` (override
+   `IOS_ROOT_IMAGE`). `tools/b1l/install-translated-cache.sh` refuses a root without an
+   arm64e cache so it cannot be run against the arm64 image.
 4. **`scripts/b2l_board.py`**, **`tools/b1l/board.sh`**, `uefi/XnuLoader/BoardDisplay.h`
    — display profile. iPhone X is 375×812 pt @3x = 1125×2436 px, which is *larger* than
    the 1080×2280 panel; the current beyond0lte canvas (880×1912 @2x) is the
@@ -253,6 +256,8 @@ Alternatives, if that stretch is unacceptable: a 1080×2280-native canvas (360×
 - (this one) §6 derived values: AMFI extension-cache pins (26 pages / 138 defs),
   `b2l_profile_cache.h` v7 for `D22AP`, `SystemAppMigrator` ABI checked, featureset
   decision recorded.
+- macOS `build-ios-root.sh` → 20H392/no-AEA/arm64-cache; `install-translated-cache.sh`
+  refuses an arm64 root.
 
 Verified against the images on the Linux box: `SystemOS` cache is
 `dyld_shared_cache_arm64` + 42 subfiles (43), zero `_arm64e`; `DeviceTree.d22ap.im4p`

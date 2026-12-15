@@ -1,6 +1,8 @@
 #!/bin/bash
-# Overwrite, in place, the dyld shared cache files of the LIVE iOS root image with
-# the statically translated copies (same size, same inode, owner and hard links).
+# B1L-0250, arm64e roots only: overwrite, in place, the dyld shared cache files of
+# the LIVE iOS root image with the statically translated copies (same size, same
+# inode, owner and hard links). The iOS 16 arm64 root (branch ios16-arm64) ships
+# dyld_shared_cache_arm64 as-is and needs no translation, so this refuses that root.
 # Run with sudo:   sudo bash install-translated-cache.sh
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "run with sudo" >&2; exit 1; }
@@ -16,6 +18,8 @@ mnt=$(hdiutil attach -plist -nobrowse -owners on -imagekey diskimage-class=CRawD
 trap 'hdiutil detach "$mnt" >/dev/null 2>&1 || hdiutil detach -force "$mnt" >/dev/null 2>&1 || true' EXIT
 mdutil -i off "$mnt" >/dev/null 2>&1 || true
 [[ -x "$mnt/sbin/launchd" ]] || { echo "not the iOS root" >&2; exit 1; }
+compgen -G "$mnt/$rel/dyld_shared_cache_arm64e" >/dev/null || {
+  echo "no arm64e cache in $mnt; the arm64 iOS 16 root needs no translation" >&2; exit 1; }
 
 n=0
 for f in "$src"/dyld_shared_cache_arm64e*; do
