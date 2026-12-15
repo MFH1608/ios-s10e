@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: BSD-2-Clause
  * Boot menu screen. Laid out for the S10 portrait panel (1440 x 3040); every pixel write is clipped, so another
- * size only crops. The S10e panel (1080 x 2280) still fits: the widest line, the "Bixby  stop the timer" key
- * hint, ends at 1056 px. Below ~1060 px wide add a scale step.
+ * size only crops. The S10e panel (1080 x 2280) still fits: the widest line, the "Volume +/-  move" key
+ * hint, ends well inside 1080 px. Below ~1060 px wide add a scale step.
  * Font: Spleen 32x64 and 16x32 by Frederic Cambus, BSD-2-Clause (notice in FontSpleen*.h).
  */
 #include "BootMenuDraw.h"
@@ -119,7 +119,7 @@ void b2l_menu_render(uint32_t *pixels, uint32_t stride, uint32_t width, uint32_t
     const struct canvas c = { pixels, stride, width, height };
     /* Five cards. Below 2600 px the S10e layout (1080 x 2280), in fixed pixels from the top:
      *   title 150-278, subtitle 302-366, cards 430-1338 (5 x 164 + 4 x 22), countdown 1386-1450, bar 1482-1498,
-     *   note 1546 (four lines end at 1850), key hints 1916-2156; widest line "stop the timer" ends at 928 of 1080,
+     *   note 1546 (four lines end at 1850), key hints 1916-2156; the widest key hint ends well inside 1080,
      *   clear of the rounded corners and of the camera hole (top right, above 130 px).
      * The S10 (1440 x 3040) keeps its proportions. The note always goes right under the countdown bar. */
     const int H = (int)height, compact = H < 2600;
@@ -164,7 +164,7 @@ void b2l_menu_render(uint32_t *pixels, uint32_t stride, uint32_t width, uint32_t
 
     if (v->note) note_lines(&c, margin + pad, note_y, (unsigned)(cw - 2 * pad) / big.w, v->note);
 
-    static const char *const keys[3][2] = { { "Volume +/-", "move" }, { "Power", "select" }, { "Bixby", "stop the timer" } };
+    static const char *const keys[3][2] = { { "Volume +/-", "move" }, { "Bixby", "select" }, { "Power", "select" } };
     int kx = margin + pad;
     y = H - (compact ? 100 : 120) - 3 * ((int)big.h + 24);
     for (unsigned i = 0; i < 3; i++, y += (int)big.h + 24) {

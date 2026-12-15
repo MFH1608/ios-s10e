@@ -82,7 +82,7 @@ Measured device facts, partition map and the build/boot history: [docs/device-fa
 
 The kernel, the `beyond0ltePkg` UEFI firmware and its embedded `XnuLoader` are packed into an Android boot image that S-Boot loads from the `boot` partition (`sda14`). `XnuLoader` builds the Apple device tree, shows the [boot menu](docs/boot-menu.md) and jumps into XNU. iOS comes from two partitions written once: the HFS+ root on `userdata` and the native dyld cache plus the persistent kernel log on `system`.
 
-Boot menu keys: **Volume +/−** move, **Power** select, **Bixby** stop the countdown. Holding **Volume +** while it starts preselects *Reboot to recovery*; **Volume −** opens it without a countdown.
+Boot menu keys: **Volume +/−** move, **Power** select, **Bixby** confirms too (it stands in for a dead Power button). Holding **Volume +** while it starts preselects *Reboot to recovery*; **Volume −** opens it without a countdown.
 
 ---
 

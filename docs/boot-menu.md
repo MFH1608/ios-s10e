@@ -14,7 +14,7 @@ reproduce the license notice.
 |---|---|
 | Volume + / Volume − | move up / down in the menu |
 | Power (short press, on release) | confirm |
-| Bixby | stop the countdown |
+| Bixby | confirm (stands in for Power; it used to stop the countdown, which any key already does) |
 | Volume − held at startup | menu without countdown |
 | Volume + held at startup | menu, cursor on "recovery" (still needs confirming with Power) |
 

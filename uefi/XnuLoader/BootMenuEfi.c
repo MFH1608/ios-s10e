@@ -70,7 +70,10 @@ ReadKey(VOID)
     if (Key.ScanCode == SCAN_UP) return B2L_KEY_UP;
     if (Key.ScanCode == SCAN_DOWN) return B2L_KEY_DOWN;
     if (Key.UnicodeChar == CHAR_CARRIAGE_RETURN) return B2L_KEY_SELECT;
-    if (Key.ScanCode == SCAN_ESC) return B2L_KEY_BACK;
+    /* This phone's Power button is dead, so the Bixby button (GPA0.6 -> SCAN_ESC in the keypad)
+     * confirms in its place.  Nothing is lost: BACK only stopped the countdown, and BootMenu.c
+     * stops the countdown on any key. */
+    if (Key.ScanCode == SCAN_ESC) return B2L_KEY_SELECT;
     return B2L_KEY_NONE;    /* SCAN_LEFT/RIGHT: the keypad's power+volume long-press combos, unused here */
 }
 
@@ -112,7 +115,7 @@ Draw(CONST struct b2l_menu *Menu, UINT64 Now, CONST CHAR8 *Note, CONST CHAR8 *St
     Print(L"iOS 26 - Galaxy S10\r\n\r\n");
     for (UINTN I = 0; I < B2L_MENU_COUNT; I++)
         Print(L" %s %s\r\n", I == Menu->selected ? L">" : L" ", mItems[I]);
-    Print(L"\r\nVolume +/-: move    Power: select    Bixby: stop the timer\r\n");
+    Print(L"\r\nVolume +/-: move    Bixby (or Power): select\r\n");
     if (Status) Print(L"%a\r\n", Status);
     else if (Left) Print(L"Booting iOS in %u s\r\n", Left);
     if (Note) Print(L"\r\n%a\r\n", Note);
