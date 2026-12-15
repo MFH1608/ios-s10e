@@ -55,7 +55,7 @@ are calibrated on it, and another version moves everything."* Re-read the scope:
 | `xnu-overlay/bsd/kern/b2l_amfi_constraint.h` | dyld 23G90 bit 6 (`ALLOW_LIBRARY_INTERPOSING`) |
 | `xnu-overlay/bsd/kern/b2l_kbd_dictation.h` | two UIKit methods in `dyld_shared_cache_arm64e.03` |
 | `xnu-overlay/bsd/kern/b2l_exec_bluetooth.h`, `B2LBluetooth.cpp` | bluetoothd 23G90 addresses/layouts |
-| `xnu-overlay/bsd/kern/b2l_amfi_cache_pins.h` | "development pins for iPhone17,2 / 23G90 extensions.plist" |
+| `xnu-overlay/iokit/Kernel/arm/b2l_amfi_cache_pins.h` | "development pins for iPhone17,2 / 23G90 extensions.plist" |
 | `xnu-overlay/iokit/Kernel/arm/B2LPlatformExpert.cpp` | forces root compatible `D94AP`, `hw.model iPhone17,2`, `/product` product-id 0x2b (D94's), audio acoustic-id `8017` |
 | `xnu-overlay/bsd/kern/b2l_profile_cache.h` | regenerates MG after `hw.model` becomes `D94AP` |
 | `userspace/system-app-bootstrap.m`, `userspace/b2l-runtime-mode.h` | gate on `iPhone17,2` / `23G90` |
@@ -148,12 +148,23 @@ none and that generation identifies the phone by `product-id`.
 
 Still to check against the image (not guessed):
 
-- `graphics-featureset-class` is really `APPLE4` for D22, but the tree keeps the
-  conservative `GLES2,0` (the port presents no Apple GPU asset); confirm this is
-  still the right trade-off on iOS 16.
-- `MobileGestalt` cache pins (`b2l_amfi_cache_pins.h`) and the `SystemAppMigrator`
-  ABI (`userspace/system-app-bootstrap.m`) are 23G90-specific and need the 20H392
-  equivalents.
+- `graphics-featureset-class` — **confirmed**: the 20H392 d22ap tree says `APPLE4`
+  (fallbacks `APPLE3:APPLE3v1:APPLE2:APPLE1:GLES2,0`). The tree keeps the oldest
+  `GLES2,0` fallback on purpose: our BGRA CPU path presents no Apple AGX GPU, and
+  `GLES2,0` is still in the source fallback chain, so the trade-off stands on iOS 16.
+- `MobileGestalt` cache pins — **done**: `xnu-overlay/iokit/Kernel/arm/b2l_amfi_cache_pins.h`
+  now carries the 20H392 `extensions.plist` CodeDirectories. Derived from the system
+  volume: plist 104,731 B (`sha256 e92ee2b8…`), detached sig 1,852 B (`sha256 39a89487…`),
+  **26 pages** (not 24); primary SHA1 CDHash `ca206699…` and alternate SHA256 CDHash
+  (truncated to 20) `d7b2a44a…`; 138 definitions (not 126). `tests/test-amfi-iokit.py`
+  provenance constants follow.
+- `SystemAppMigrator` ABI — **done**: 20H392 ships `NSPrincipalClass`
+  `MISystemAppMigrator` with `itemsToInstall` (`@"NSDictionary"`) and
+  `-(BOOL)performMigration` (`__objc_methtype B16@0:8`); `userspace/system-app-bootstrap.m`
+  already gates on `iPhone10,3`/`20H392` and re-validates the signature at runtime.
+- `b2l_profile_cache.h` — **done**: bumped to v7 (`b2l-before-profile-v7.plist`) so the
+  MG cache is renamed again once `hw.model` becomes `D22AP`; `tests/test-profile-cache.py`
+  string follows (it was stale at v2).
 - `scripts/build-userspace-bootstrap.py` required an **arm64e** subtype; **done**:
   the shim chain is now `arm64-apple-ios16.0` and rejects arm64e (§6a).
 
@@ -237,9 +248,23 @@ Alternatives, if that stretch is unacceptable: a 1080×2280-native canvas (360×
 - `9fd7926` `build-boot.yml` → 20H392 URL + launchd cache key; `b2l-runtime-mode.h` gate.
 - `295f495` D22 identity (DeviceTree.c, B2LPlatformExpert.cpp, display 750×1624, tests).
 - `9e76304` §6a noted the arm64e shim flags.
-- (next) `build-ios-root.sh` reads ipsw-20H392 and the arm64 cache; shim builders → arm64.
+- `ae873a0` `build-ios-root.sh` reads ipsw-20H392 and the arm64 cache (no B1L-0250).
+- `3ca7768` shim builders → `arm64-apple-ios16.0` (§6a).
+- (this one) §6 derived values: AMFI extension-cache pins (26 pages / 138 defs),
+  `b2l_profile_cache.h` v7 for `D22AP`, `SystemAppMigrator` ABI checked, featureset
+  decision recorded.
 
 Verified against the images on the Linux box: `SystemOS` cache is
 `dyld_shared_cache_arm64` + 42 subfiles (43), zero `_arm64e`; `DeviceTree.d22ap.im4p`
 gives `D22` / `iPhone10,3` / subtype 2436 / product-id `fd079b29…`; the OS volume mounts
-at `root/` with `sbin/launchd` present.
+at `root/` with `sbin/launchd` present; `/System/Library/xpc/extensions.plist` and its
+`.sig` are present and give the pins above; `SystemAppMigrator.migrator` is arm64 with
+`MISystemAppMigrator`.
+
+**Not yet re-derived** (23G90 cache-address/word pins in §2; self-guarding → inert on
+the 20H392 cache until derived): `b2l_hakios_apple80211.c` IO80211 builder/layouts,
+`B2LMetalAccel.cpp` + `userspace/metal/*` `MTLAddDevice`/`sliceIDForDevice:`,
+`userspace/b2l_accel_gles.c` QuartzCore words, `b2l_amfi_constraint.h` dyld bit 6
+(`ALLOW_LIBRARY_INTERPOSING`), `b2l_kbd_dictation.h` UIKit methods,
+`b2l_exec_bluetooth.h`/`B2LBluetooth.cpp` bluetoothd addresses. These are the real
+bring-up work and need the arm64 dyld cache + framework analysis (not the arm64e one).

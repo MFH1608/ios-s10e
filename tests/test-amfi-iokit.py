@@ -149,21 +149,21 @@ int main(){
 '''
 def check_provenance(plist,signature):
  data=Path(plist).read_bytes();sig=Path(signature).read_bytes()
- assert hashlib.sha256(data).hexdigest()=='8f4d7b1576731c56eb8e67b3a9029417aace6c66100244c9ba96a78eb0f48cd1'
- assert hashlib.sha256(sig).hexdigest()=='a3fac9d4d5511df7a27e2482a47c7cc8514ace6d731929b665daa40cfb7dfbfd'
+ assert hashlib.sha256(data).hexdigest()=='e92ee2b85cea78e17f951169c674a55d717be53e331a4b0a5a26de8221c095a4'
+ assert hashlib.sha256(sig).hexdigest()=='39a894877f31d01815758184317b90d21ad30791ec0d818c78d00a74d870ad73'
  magic,length,count=struct.unpack_from('>III',sig);assert magic==0xfade0cc0 and length==len(sig)
  digests=[]
  for i in range(count):
   slot,offset=struct.unpack_from('>II',sig,12+8*i);magic,length=struct.unpack_from('>II',sig,offset)
   if magic!=0xfade0c02:continue
   cd=sig[offset:offset+length];ho,ident,special,pages,limit=struct.unpack_from('>5I',cd,16);hs,ht,platform,ps=cd[36:40];algorithm={1:'sha1',2:'sha256'}[ht]
-  assert limit==len(data) and pages==24 and ho+pages*hs==len(cd)
+  assert limit==len(data) and pages==26 and ho+pages*hs==len(cd)
   for j in range(pages):assert hashlib.new(algorithm,data[j*(1<<ps):min((j+1)*(1<<ps),limit)]).digest()[:hs]==cd[ho+j*hs:ho+(j+1)*hs]
   digests.append(hashlib.new(algorithm,cd).digest()[:20])
  pins=(arm/'b2l_amfi_cache_pins.h').read_text();actual=[bytes(int(x,16) for x in re.findall(r'0x([0-9a-f]{2})',line)) for line in pins.splitlines() if line.lstrip().startswith('{')]
  assert digests==actual
- obj=plistlib.loads(data);assert len(obj)==126 and all(x in obj for x in ['com.apple.share-services','com.apple.ui-services','com.apple.services'])
- print('exact IPSW/device cache pair, 2 CodeDirectories/24 page hashes, compiled pins, 126 definitions PASS')
+ obj=plistlib.loads(data);assert len(obj)==138 and all(x in obj for x in ['com.apple.share-services','com.apple.ui-services','com.apple.services'])
+ print('exact IPSW/device cache pair, 2 CodeDirectories/26 page hashes, compiled pins, 138 definitions PASS')
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--plist');p.add_argument('--signature');a=p.parse_args()
  with tempfile.TemporaryDirectory(prefix='b2l-amfi-io-') as td:

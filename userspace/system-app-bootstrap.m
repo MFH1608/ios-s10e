@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Explicit B2L development bootstrap for the shipped migration plugin.
-// Retargeted for the iOS 16.7.16 / 20H392 image (branch ios16-arm64); the
-// migration ABI must be re-checked against that image's SystemAppMigrator.
+// Retargeted for the iOS 16.7.16 / 20H392 image (branch ios16-arm64). Checked
+// against that image's SystemAppMigrator: NSPrincipalClass is MISystemAppMigrator,
+// it exports itemsToInstall and -(BOOL)performMigration (__objc_methtype B16@0:8),
+// and DataMigration.framework is present. The signature is re-validated at runtime
+// (methodSignatureForSelector) before the call, so a mismatch returns 70.
 // Never overrides its capability, eligibility, consent or trust-cache decisions.
 #import <Foundation/Foundation.h>
 #import <objc/message.h>

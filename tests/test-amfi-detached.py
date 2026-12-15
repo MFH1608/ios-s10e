@@ -29,7 +29,7 @@ pre=r'''
 struct proc {bool allowed,is64;};typedef struct proc*proc_t;
 struct vnode {int type;off_t length;};typedef struct vnode*vnode_t;
 struct user_fsignatures {off_t fs_file_start;uint64_t fs_blob_start,fs_blob_size;};
-static unsigned char contents[98192];static const char*path="/System/Library/xpc/extensions.plist";
+static unsigned char contents[104731];static const char*path="/System/Library/xpc/extensions.plist";
 static bool copy_fail,read_fail,short_read,alloc_fail;
 static bool b2l_amfi_cache_entitled(proc_t p){return p&&p->allowed;}
 static int vnode_vtype(vnode_t v){return v->type;}

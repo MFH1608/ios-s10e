@@ -137,7 +137,10 @@ int b2l_build_device_tree(void *buffer, b2l_size capacity,
      * physical framebuffer geometry remains c->video. Our BGRA CPU path is
      * sRGB and has no Apple Metal device. Select only the source profile's
      * oldest artwork fallback, not APPLE4 assets. Artwork tags do not
-     * register a GPU or advertise API availability. */
+     * register a GPU or advertise API availability. The source d22ap tree of
+     * 20H392 says graphics-featureset-class = APPLE4 (fallbacks APPLE3:APPLE3v1:
+     * APPLE2:APPLE1:GLES2,0); keeping the oldest GLES2,0 fallback is deliberate
+     * because our BGRA CPU path presents no Apple AGX GPU. */
     b2l_u32 artwork_subtype = 2436, artwork_scale = B2L_DISPLAY_SCALE;
     text_prop(&w, &product, "product-description", "iPhone X");
     text_prop(&w, &product, "artwork-device-idiom", "phone");
