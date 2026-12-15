@@ -1,0 +1,175 @@
+# Retarget plan: iOS 16.7.16 arm64 (iPhone X) instead of iOS 26 arm64e
+
+Status: **plan / work-in-progress on branch `ios16-arm64`**. Nothing here is proven on
+hardware yet, and no Apple identity value below is guessed: every value marked
+`[DERIVE]` must be read out of the target IPSW before it is written into the tree.
+
+## 1. Why this branch exists
+
+Exynos 9820 (ARMv8.2-A) has **no PAC** (`FEAT_PAuth` absent). Every `PACIA`/`RETAA`/
+`BRAA`/`LDAPR` traps and is emulated in `xnu-overlay/osfmk/arm64/b2l_arm64e_compat.c`
+(~11 us per trap). The port is calibrated on an **arm64e** userland (iOS 26.6.2,
+`23G90`, `iPhone17,2`), so that emulation plus the offline translation of the
+arm64e dyld cache is part of the boot path.
+
+The goal is to run a **plain arm64** userland, which needs none of that emulation.
+
+Apple shipped the last arm64 iPhone/iPadOS releases here:
+
+| Target | Identity | Build | Notes |
+| --- | --- | --- | --- |
+| **iOS 16.7.16** | **iPhone X `iPhone10,3` (D22AP)** | **`20H392`** | chosen here: 19.5:9 phone UI, closest to the S10e panel |
+| iOS 16.7.16 | iPhone 8 `iPhone10,1` (D20AP) | `20H392` | 16:9, proven by `devilAPI/ios-sailfish` |
+| iPadOS 17.7.11 | iPad 6th gen `iPad7,5` | `21H461` | tablet UI, newer |
+| iPadOS 18.7.10 | iPad 7th gen `iPad7,11` | `22H374` | newest arm64, tablet UI |
+
+This matches UniXNU's own guidance ("use an arm64 profile; iOS/iPadOS 18 are the last
+arm64 releases") and the S7 `herolte` reference already documented in
+`docs/gpu/herolte-reference.md`: **iOS 16.7.16 (iPhone X), XNU 8796**.
+
+Source IPSW (verified reachable, 6 171 035 648 bytes):
+
+```
+https://updates.cdn-apple.com/2025FallFCS/fullrestores/122-77006/1158E502-D76D-4226-AA06-ED5E30CD1111/iPhone10,3,iPhone10,6_16.7.16_20H392_Restore.ipsw
+```
+
+## 2. Honest cost: this is a re-port, not a config switch
+
+`docs/plans/initial-plan.md` already says it: *"Keep exactly this version: the patches
+are calibrated on it, and another version moves everything."* Re-read the scope:
+
+- **~120 numbered patches** in `patches/` are applied to one pinned XNU
+  (`ac9718f`, xnu-12377 = the iOS 26 kernel) and many shims verify the exact **23G90**
+  shared-cache word/address before acting.
+- Those shims are **self-guarding** (mismatch → skip), which is good: on a 16.7.16
+  cache they become inert instead of corrupting anything. But the ones *needed* for
+  bring-up must be **re-derived against the 20H392 cache** — that is the real work.
+
+### Kernel shims whose constants are 23G90-specific (must be re-derived)
+
+| File | What is pinned to 23G90 |
+| --- | --- |
+| `xnu-overlay/bsd/dev/b2l_hakios_apple80211.c` | IO80211 builder `0x25d48006c`, ASSOCIATE 908/5528-byte layouts, event fields |
+| `xnu-overlay/iokit/Kernel/arm/B2LMetalAccel.cpp`, `userspace/metal/*`, `userspace/metal/scion/*` | Metal `MTLAddDevice 0x18612ab04`, `sliceIDForDevice:`, `-targetDeviceArchitecture` |
+| `userspace/b2l_accel_gles.c` | QuartzCore `0x183f3bdcc` GLES/Metal branch words |
+| `xnu-overlay/bsd/kern/b2l_amfi_constraint.h` | dyld 23G90 bit 6 (`ALLOW_LIBRARY_INTERPOSING`) |
+| `xnu-overlay/bsd/kern/b2l_kbd_dictation.h` | two UIKit methods in `dyld_shared_cache_arm64e.03` |
+| `xnu-overlay/bsd/kern/b2l_exec_bluetooth.h`, `B2LBluetooth.cpp` | bluetoothd 23G90 addresses/layouts |
+| `xnu-overlay/bsd/kern/b2l_amfi_cache_pins.h` | "development pins for iPhone17,2 / 23G90 extensions.plist" |
+| `xnu-overlay/iokit/Kernel/arm/B2LPlatformExpert.cpp` | forces root compatible `D94AP`, `hw.model iPhone17,2`, `/product` product-id 0x2b (D94's), audio acoustic-id `8017` |
+| `xnu-overlay/bsd/kern/b2l_profile_cache.h` | regenerates MG after `hw.model` becomes `D94AP` |
+| `userspace/system-app-bootstrap.m`, `userspace/b2l-runtime-mode.h` | gate on `iPhone17,2` / `23G90` |
+
+## 3. Two strategies
+
+### A. Keep the iOS 26 kernel (xnu-12377), swap in the 16.7.16 arm64 userland
+- Cheapest for the patch series: **no rebase**. `MASTER.arm64.b2l` is already
+  `machine "arm64"`; `b2l_arm64e_compat` is a boot-arg runtime layer, so it simply
+  stays off.
+- Risk: kernel (iOS 26) and userland (iOS 16) generations differ. Most 23G90 shims go
+  inert; ABI/kext/MobileGestalt/launchd differences are unknown until booted.
+
+### B. Downgrade XNU to xnu-8796 (the iOS 16 generation) — what the S7 did
+- Generation-matched (kernel + userland both 16.x), which is how UniXNU's arm64
+  profiles are built.
+- Cost: **rebase the entire 120+ patch series** from xnu-12377 → xnu-8796, then
+  re-derive every shim above. This is a months-scale effort, not a patch.
+
+Recommendation: try **A** first as an experiment (cheap, reversible), keep **B** as the
+fallback, and only commit to B if A's boot fails for generation reasons.
+
+## 4. Is the arm64e translation actually the bottleneck?
+
+Worth checking before spending the effort, because the fork **already** removes most of
+the arm64e cost offline:
+
+- `tools/b1l/static-translate/nc-static.c` converts the Apple cache ahead of time
+  (`nc-static apply`; B1L-0250 converted ~41.5 M cache words) — trays the kernel no
+  longer takes.
+- `scripts/unsign-branches.py` rewrites `BRAA`/`RETAA`/`LDAPR` in **our own** Mach-Os
+  (Metal/GL). Its own note: B1L-0102 converted Mesa atomics that trapped ~700 000
+  times a boot.
+
+So the residual trap rate after static translation is unknown but likely well below
+"every instruction". The fork's own notes put other, **version-independent** costs in
+front: the 4 KiB-page → 16 KiB slide-page code-signature path, the CPU copy of the
+frame to the panel (~9 ms), and DVFS. Those are untouched by moving to iOS 16.
+
+Action: measure the *actual* trap count on the current 23G90 boot
+(`b2l_arm64e_compat_snapshot`, `docs/arm64e-runtime.md`) and the static-translate
+coverage before committing weeks to the re-port. If traps are already rare and the lag
+is the framebuffer copy, iOS 16 will not make it faster.
+
+## 5. Mechanical changes (safe, do first)
+
+These do not depend on the deep re-port and can land on this branch early.
+
+1. **`userspace/b2l-runtime-mode.h`** — retarget the gate:
+   `hw.machine` `iPhone17,2` → `iPhone10,3`; `ProductBuildVersion` `23G90` → `20H392`;
+   drop the `b2l_arm64e_compat=1` requirement (that is the whole point).
+   *Depends on §6 identity: `hw.machine` comes from the device tree, so this is only
+   consistent once `uefi/XnuLoader/DeviceTree.c` is updated too.*
+2. **`.github/workflows/build-boot.yml`** — `IPSW_URL` → the 20H392 URL above; rename
+   the "23G90 launchd.plist" cache key/steps to `20H392` so the bootstrap
+   (`scripts/build-userspace-bootstrap.py`) is derived from the 16.7.16 image.
+   **Keep** the KDK and `SDKVERSION=26.5`: the kernel is still xnu-12377 (strategy A).
+3. **`tools/b1l/linux/build-ios-root.sh`** and **`tools/b1l/build-ios-root.sh`** —
+   take the **arm64** cache (`dyld_shared_cache_arm64*`), not `_arm64e`, and drop the
+   PAC-translation step (`nc-static apply` / B1L-0250) for the Apple cache.
+4. **`scripts/b2l_board.py`**, **`tools/b1l/board.sh`**, `uefi/XnuLoader/BoardDisplay.h`
+   — display profile. iPhone X is 375×812 pt @3x = 1125×2436 px, which is *larger* than
+   the 1080×2280 panel; the current beyond0lte canvas (880×1912 @2x) is the
+   iPhone17,2 layout. Choose deliberately (see §7), do not guess.
+
+## 6. Identity values that must be derived `[DERIVE]`
+
+Do not hard-code these from memory. Read them from the 16.7.16 IPSW:
+
+- `Firmware/all_flash/DeviceTree.d22ap.im4p` → `acoustic-id` (the analogue of D94's
+  `8017`/`AID8017`), and the board/`target-type` (`D22`).
+- MobileGestalt `artwork-device-subtype` for iPhone X (the current tree hard-codes
+  `2868`, which is the iPhone 16 Pro Max value).
+- `/product` `product-id` used by `B2LPlatformExpert` for audiomxd (D94 uses `0x2b`).
+- `hw.targettype` used for UIKit `EventTimingProfiles/<hw.targettype>.*.plist`.
+
+Then update, consistently:
+
+- `uefi/XnuLoader/DeviceTree.c` — root `model`, `target-type`, `/product`
+  `product-name`, `model`, `product-description`, `artwork-device-subtype`,
+  `artwork-scale-factor`.
+- `xnu-overlay/iokit/Kernel/arm/B2LPlatformExpert.cpp` — the forced root compatible
+  `D94AP\0iPhone17,2` → `D22AP\0iPhone10,3`; product-id / acoustic-id.
+- `xnu-overlay/bsd/kern/b2l_profile_cache.h`, `b2l_amfi_cache_pins.h`.
+- `tests/device_tree_test.c` — the identity assertions (`iPhone 16 Pro Max`, `D94`,
+  `2868`, `iPhone17,2`).
+
+## 7. Display decision
+
+iPhone X wants a @3x 1125×2436 canvas on a 1080×2280 panel (downscale), whereas the
+current beyond0lte profile upscales a smaller canvas (880×1912 @2x). Presenting a
+*larger* canvas than the panel is not what `docs/device-facts-beyond0lte.md` describes
+("a smaller CPU canvas scaled to the panel"), so this needs a deliberate choice:
+
+- iPhone X identity + a 1080×2280-native canvas (360×760 pt @3x), or
+- iPhone 8 identity (`750×1334 @2x`, fits the panel, proven by ios-sailfish), or
+- add a display path that downscales 1125×2436 → 1080×2280.
+
+## 8. Acquisition and derivation steps (on the Linux/WSL box)
+
+1. Download the 20H392 IPSW (§1 URL) into `~/s10e-port/ipsw/`.
+2. Decrypt `OS`/`SystemOS`/`AppOS` with the existing tooling
+   (`tools/b1l/zip-member.py`, `tools/b1l/aea-key.py`, `ipsw fw aea --key-val`).
+3. Read `DeviceTree.d22ap.im4p` for the `[DERIVE]` values (§6).
+4. Re-run `scripts/build-userspace-bootstrap.py` against the 16.7.16 `launchd.plist`.
+5. Rebuild `boot.img` (CI `build-boot.yml`) and confirm XNU boots **without**
+   `b2l_arm64e_compat`.
+6. Build `userdata`/`system` from the arm64 images with the Linux pipeline (no PAC
+   translate), then trace launchd → backboardd → SpringBoard.
+
+## 9. Risks
+
+- Generation mismatch (A) may fail at launchd/MobileGestalt before any shim runs.
+- Re-deriving the cache constants (Metal/IO80211/dyld/Bluetooth) is the bulk of the
+  work and cannot be done blind.
+- Legal: running iOS on non-Apple hardware violates Apple's EULA; flashing erases
+  Android and risks bricking.
