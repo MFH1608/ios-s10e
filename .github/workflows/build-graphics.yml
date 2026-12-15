@@ -36,7 +36,7 @@ env:
 jobs:
   build:
     name: Mesa + Metal sets (iOS 26 arm64e)
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 120
     steps:
       - name: Artifact password present
