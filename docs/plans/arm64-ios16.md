@@ -160,6 +160,24 @@ Then keep these consistent:
 - `tests/device_tree_test.c` — the identity assertions (done: iPhone X / D22 /
   2436 / iPhone10,3).
 
+### 6a. Userspace shim build flags (all arm64e today)
+
+Every shim we compile is forced to the arm64e ABI, which re-introduces exactly the
+translation the arm64 userland is meant to avoid. Each must move to
+`-target arm64-apple-ios16.0` and drop its arm64e subtype assertion:
+
+| Script | Current target / check |
+| --- | --- |
+| `scripts/build-userspace-bootstrap.py` | `-target arm64e-apple-ios26.0`; requires `subtype & 0x80000000` |
+| `scripts/build-audio-plugin.py` | `-target arm64e-apple-ios26.0`; "not an arm64e bundle" |
+| `scripts/build-bluetool-dylib.py` | `-target arm64e-apple-ios26.0`; `subtype&0xffffff!=2` |
+| `scripts/build-springboard-dylib.py` | `-target arm64e-apple-ios26.0`; `subtype&0xffffff!=2` |
+| `scripts/build-gl.sh` | `-target arm64e-apple-ios26.0` |
+| `scripts/build-mesa.sh` | `TARGET=arm64e-apple-ios26.0` (+ `-fno-ptrauth-*`) |
+
+The kernel embeds the audio plug-in, BlueTool and the bootstrap as payloads, so
+these are not optional: an arm64 image with arm64e payloads still traps.
+
 ## 7. Display decision
 
 iPhone X wants a @3x 1125×2436 canvas on a 1080×2280 panel (downscale), whereas the
