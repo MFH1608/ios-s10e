@@ -8,7 +8,7 @@ BUNDLE=${BUNDLE:-B2LMetalV2}
 R=$(cd "$(dirname "$0")/.." && pwd)
 O=~/Developer/s10-port/build-metal/$V
 SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-CC="xcrun --sdk iphoneos clang -target arm64e-apple-ios26.0 -isysroot $SDK -O2 -Wall -Wno-deprecated-declarations"
+CC="xcrun --sdk iphoneos clang -target arm64-apple-ios16.0 -isysroot $SDK -O2 -Wall -Wno-deprecated-declarations"
 rm -rf "$O"; mkdir -p "$O"
 # B1L-0048: the plug-in with the GPU (HAKIOS_METAL_GPU), over the Metal core in our libOSMesa (b2l_metal_core.c)
 M=${MESA_OUT:-$HOME/Developer/s10-port/build-mesa/out}

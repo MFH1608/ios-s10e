@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # GPU G6: libb2l-gl.dylib = HakiOS's EAGL bridge (userland/src/eagl.c, gl_osmesa.c, MIT) + our window-server
 # hook (userspace/b2l_accel_gles.c), linked to Mesa's libOSMesa (scripts/build-mesa.sh). Output in
-# $O/$V: both dylibs with install names /usr/local/lib/$V/..., ad hoc signed, arm64e.
+# $O/$V: both dylibs with install names /usr/local/lib/$V/..., ad hoc signed, arm64.
 #   V=b2l-gl-v2 bash scripts/build-gl.sh
 set -euo pipefail
 V=${V:-b2l-gl-v2}
@@ -39,7 +39,7 @@ python3 "$H/mkeagl.py" "$O/src/eagl_slots.txt" "$M/gl.xml" "$M/exported-gl.txt" 
 cp "$M/libOSMesa.8.dylib" "$O/$V/libOSMesa.8.dylib"
 /usr/bin/install_name_tool -id /usr/local/lib/$V/libOSMesa.8.dylib "$O/$V/libOSMesa.8.dylib" 2>/dev/null || true
 /usr/bin/codesign --force --sign - "$O/$V/libOSMesa.8.dylib"
-xcrun --sdk iphoneos clang -target arm64e-apple-ios26.0 -isysroot "$SDK" -O2 -dynamiclib \
+xcrun --sdk iphoneos clang -target arm64-apple-ios16.0 -isysroot "$SDK" -O2 -dynamiclib \
 	-install_name /usr/local/lib/$V/libb2l-gl.dylib -I"$O/src" \
 	"$O/$V/libOSMesa.8.dylib" \
 	-framework CoreFoundation -framework IOKit -framework IOSurface -framework OpenGLES -lobjc \

@@ -10,7 +10,7 @@ R=$(cd "$(dirname "$0")/.." && pwd)
 O=~/Developer/s10-port/build-metal/$V
 T=$O.src
 SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-CC="xcrun --sdk iphoneos clang -target arm64e-apple-ios26.0 -isysroot $SDK -O2 -fno-ptrauth-returns -fno-ptrauth-calls -Wno-deprecated-declarations -Wno-unused"   # B1L-0075/0076: no signed returns or calls (no PAC on the Exynos; the kernel accepts unsigned pointers)
+CC="xcrun --sdk iphoneos clang -target arm64-apple-ios16.0 -isysroot $SDK -O2 -Wno-deprecated-declarations -Wno-unused"   # arm64: no PAC to strip; unsign-branches.py below still fixes LDAPR (the M4 lacks ARMv8.3 RCpc)
 M=${MESA_BUILD:-$HOME/Developer/s10-port/build-mesa}/build-softpipe-panfrost/src/gallium/targets/hakiosair/libhakiosair.dylib
 rm -rf "$O" "$T"; mkdir -p "$O" "$T"
 for f in "$R"/userspace/metal/scion/*.m "$R"/userspace/metal/scion/*.h; do

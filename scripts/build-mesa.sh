@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# GPU step G5 (docs/gpu/plan.md): Mesa 25.0.7's panfrost (Bifrost compiler) as libOSMesa for iOS 26 arm64e,
+# GPU step G5 (docs/gpu/plan.md): Mesa 25.0.7's panfrost (Bifrost compiler) as libOSMesa for iOS 16 arm64,
 # talking to the kernel's HakiosMali service through HakiOS's libdrm stand-in. Adapted from
 # Scion-Project/hackios-xnu-kernel tools/mk-mesa.sh (its tools/mesa/*.patch and hakios-drm are used unchanged).
 # Output: $B/out/libOSMesa.8.dylib (install name /usr/local/lib/b2l-gl/libOSMesa.8.dylib), exported-gl.txt, gl.xml.
@@ -14,7 +14,7 @@ B=${MESA_BUILD:-$HOME/Developer/s10-port/build-mesa}
 SDK=$(xcrun --sdk iphoneos --show-sdk-path)
 CC=$(xcrun --sdk iphoneos -f clang)
 CXX=$(xcrun --sdk iphoneos -f clang++)
-TARGET=arm64e-apple-ios26.0
+TARGET=arm64-apple-ios16.0
 mkdir -p "$B/out"; cd "$B"
 PATCHES=$(cat "$REF"/tools/mesa/*.patch | shasum -a 256 | cut -d' ' -f1)
 if [ ! -d mesa-$VERSION ] || [ "$(cat mesa-$VERSION/.b2l-patches 2>/dev/null)" != "$PATCHES" ]; then
@@ -43,21 +43,18 @@ if [ ! -x venv/bin/python3 ]; then
 	venv/bin/pip -q install mako pyyaml packaging
 fi
 export PATH=$B/venv/bin:$HOME/Developer/tools/mamba/envs/s10/bin:$PATH
-# B1L-0075: -fno-ptrauth-returns. The Exynos 9820 has no PAC, so every signed return (retab) of an arm64e function
-# is a trap the kernel emulates (~11 us); a draw through Mesa returned from hundreds of functions (1.2-3.4 ms a draw,
-# B1L-0074). Signing a return address is private to the function, so leaving it out changes no ABI; signed calls
-# through function pointers (blraaz), which callbacks handed to the system rely on, are kept.
-# B1L-0076: -fno-ptrauth-calls as well. This kernel's arm64e emulation is the stripped-pointer ABI (b2l_arm64e_compat.c):
-# pac* leaves a pointer as it is and aut*/blraa* accept an unsigned one, so unsigned function pointers crossing into
-# the system (callbacks) and signed ones coming out of it (dlsym) are the same thing here.
+# B1L-0075/0076 (now moot): on the 23G90/arm64e build the Exynos 9820, which has no PAC, made every
+# signed return (retab) and signed call (blraaz) a trap the kernel emulated (~11 us; a draw returned
+# from hundreds of functions, 1.2-3.4 ms a draw), so the build passed -fno-ptrauth-returns/-calls.
+# The iOS 16 arm64 userland has no PAC instructions to strip, so neither flag is passed.
 # CI (flex 2.7.3, iOS SDK 26.2): the scanner flex generates from program_lexer.l reached u_endian.h's
 # "UTIL_ARCH_LITTLE_ENDIAN and/or UTIL_ARCH_BIG_ENDIAN were unset". arm64 is little-endian: said once for every file.
 ENDIAN="'-DUTIL_ARCH_LITTLE_ENDIAN=1', '-DUTIL_ARCH_BIG_ENDIAN=0'"
 cat > cross.ini.new <<INI
 [binaries]
-c = ['$CC', '-target', '$TARGET', '-isysroot', '$SDK', '-fno-ptrauth-returns', '-fno-ptrauth-calls', $ENDIAN]
-cpp = ['$CXX', '-target', '$TARGET', '-isysroot', '$SDK', '-fuse-cxa-atexit', '-fno-ptrauth-returns', '-fno-ptrauth-calls', $ENDIAN]
-objc = ['$CC', '-target', '$TARGET', '-isysroot', '$SDK', '-fno-ptrauth-returns', '-fno-ptrauth-calls', $ENDIAN]
+c = ['$CC', '-target', '$TARGET', '-isysroot', '$SDK', $ENDIAN]
+cpp = ['$CXX', '-target', '$TARGET', '-isysroot', '$SDK', '-fuse-cxa-atexit', $ENDIAN]
+objc = ['$CC', '-target', '$TARGET', '-isysroot', '$SDK', $ENDIAN]
 ar = '$(xcrun -f ar)'
 ranlib = '$(xcrun -f ranlib)'
 strip = '$(xcrun -f strip)'

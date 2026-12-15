@@ -113,9 +113,12 @@ These do not depend on the deep re-port and can land on this branch early.
    the "23G90 launchd.plist" cache key/steps to `20H392` so the bootstrap
    (`scripts/build-userspace-bootstrap.py`) is derived from the 16.7.16 image.
    **Keep** the KDK and `SDKVERSION=26.5`: the kernel is still xnu-12377 (strategy A).
-3. **`tools/b1l/linux/build-ios-root.sh`** and **`tools/b1l/build-ios-root.sh`** —
-   take the **arm64** cache (`dyld_shared_cache_arm64*`), not `_arm64e`, and drop the
-   PAC-translation step (`nc-static apply` / B1L-0250) for the Apple cache.
+3. **`tools/b1l/linux/build-ios-root.sh`** — **done** (`c2f32bd`): reads
+   `WORK/ipsw-20H392`, takes the **arm64** cache (`dyld_shared_cache_arm64` + 42
+   subfiles, 43 total), asserts no `_arm64e` cache exists, and copies it as shipped
+   instead of running `nc-static apply` (B1L-0250) / the MediaServices `nop-call`.
+   The macOS `tools/b1l/build-ios-root.sh` still targets 23G90/arm64e; it is not on
+   the Linux build path and is left for a follow-up.
 4. **`scripts/b2l_board.py`**, **`tools/b1l/board.sh`**, `uefi/XnuLoader/BoardDisplay.h`
    — display profile. iPhone X is 375×812 pt @3x = 1125×2436 px, which is *larger* than
    the 1080×2280 panel; the current beyond0lte canvas (880×1912 @2x) is the
@@ -151,8 +154,8 @@ Still to check against the image (not guessed):
 - `MobileGestalt` cache pins (`b2l_amfi_cache_pins.h`) and the `SystemAppMigrator`
   ABI (`userspace/system-app-bootstrap.m`) are 23G90-specific and need the 20H392
   equivalents.
-- `scripts/build-userspace-bootstrap.py` requires an **arm64e** bootstrap subtype;
-  the arm64 target needs an arm64 build of it.
+- `scripts/build-userspace-bootstrap.py` required an **arm64e** subtype; **done**:
+  the shim chain is now `arm64-apple-ios16.0` and rejects arm64e (§6a).
 
 Then keep these consistent:
 
@@ -160,40 +163,59 @@ Then keep these consistent:
 - `tests/device_tree_test.c` — the identity assertions (done: iPhone X / D22 /
   2436 / iPhone10,3).
 
-### 6a. Userspace shim build flags (all arm64e today)
+### 6a. Userspace shim build flags (were all arm64e — now arm64)
 
-Every shim we compile is forced to the arm64e ABI, which re-introduces exactly the
-translation the arm64 userland is meant to avoid. Each must move to
-`-target arm64-apple-ios16.0` and drop its arm64e subtype assertion:
+Every shim we compile was forced to the arm64e ABI, which re-introduces exactly the
+translation the arm64 userland is meant to avoid. **All are now `-target
+arm64-apple-ios16.0` and reject an arm64e subtype** (`subtype & 0xffffff == 2` or the
+`0x80000000` PTRAUTH bit fails the build). Done on branch `ios16-arm64`:
 
-| Script | Current target / check |
-| --- | --- |
-| `scripts/build-userspace-bootstrap.py` | `-target arm64e-apple-ios26.0`; requires `subtype & 0x80000000` |
-| `scripts/build-audio-plugin.py` | `-target arm64e-apple-ios26.0`; "not an arm64e bundle" |
-| `scripts/build-bluetool-dylib.py` | `-target arm64e-apple-ios26.0`; `subtype&0xffffff!=2` |
-| `scripts/build-springboard-dylib.py` | `-target arm64e-apple-ios26.0`; `subtype&0xffffff!=2` |
-| `scripts/build-gl.sh` | `-target arm64e-apple-ios26.0` |
-| `scripts/build-mesa.sh` | `TARGET=arm64e-apple-ios26.0` (+ `-fno-ptrauth-*`) |
+| Script | Was | Now |
+| --- | --- | --- |
+| `scripts/build-userspace-bootstrap.py` | `arm64e-apple-ios26.0`; needs `0x80000000` | `arm64-apple-ios16.0`; plain arm64 |
+| `scripts/build-audio-plugin.py` | `arm64e-apple-ios26.0` | same |
+| `scripts/build-bluetool-dylib.py` | `arm64e-apple-ios26.0` | same |
+| `scripts/build-springboard-dylib.py` | `arm64e-apple-ios26.0` | same |
+| `scripts/build-gl.sh` | `arm64e-apple-ios26.0` | same |
+| `scripts/build-mesa.sh` | `TARGET=arm64e-apple-ios26.0` + `-fno-ptrauth-*` | `arm64`, flags dropped |
+| `scripts/build-metal.sh` | `arm64e-apple-ios26.0` | same |
+| `scripts/build-metal-scion.sh` | `arm64e-apple-ios26.0` + `-fno-ptrauth-*` | `arm64`, flags dropped |
+| `userspace/audio-plugin/build.sh` | `arm64e-apple-ios26.0` | same |
 
-The kernel embeds the audio plug-in, BlueTool and the bootstrap as payloads, so
-these are not optional: an arm64 image with arm64e payloads still traps.
+The kernel embeds the audio plug-in, BlueTool, SpringBoard and the bootstrap as
+payloads, so these are not optional: an arm64 image with arm64e payloads still traps.
+`scripts/unsign-branches.py` is kept: it also rewrites `LDAPR` (ARMv8.3 RCpc, which the
+Exynos M4 lacks) and is a no-op on already-arm64 code.
+
+Caveat to verify on the runner: these build against the **iOS 26 SDK** with deployment
+target `ios16.0`; if a shim calls a framework API newer than iOS 16, availability
+warnings (not fatal: none of these use `-Werror` on unguarded calls) or a weak link are
+the symptom — guard those calls before booting that subsystem.
 
 ## 7. Display decision
 
-iPhone X wants a @3x 1125×2436 canvas on a 1080×2280 panel (downscale), whereas the
-current beyond0lte profile upscales a smaller canvas (880×1912 @2x). Presenting a
-*larger* canvas than the panel is not what `docs/device-facts-beyond0lte.md` describes
-("a smaller CPU canvas scaled to the panel"), so this needs a deliberate choice:
+iPhone X is 375×812 pt. A native @3x canvas (1125×2436) is **larger** than the 1080×2280
+panel, and `B2LFramebuffer.cpp` rejects a canvas bigger than the panel and only scales
+down to 2×, so 1125×2436 is not usable as-is.
 
-- iPhone X identity + a 1080×2280-native canvas (360×760 pt @3x), or
-- iPhone 8 identity (`750×1334 @2x`, fits the panel, proven by ios-sailfish), or
-- add a display path that downscales 1125×2436 → 1080×2280.
+**Chosen:** `750×1624 @2x = 375×812 pt` (in `scripts/b2l_board.py`). It matches the
+iPhone X point layout, stays ≤ the panel, and upscales ~1.4× (the same "smaller CPU
+canvas scaled to the panel" scheme as the old 880×1912). 750×1584 (the panel's own
+aspect) was rejected because it left the bottom of SpringBoard unrendered; 750×1624
+stretches ~2.5 % in width instead.
+
+Alternatives, if that stretch is unacceptable: a 1080×2280-native canvas (360×760 pt
+@3x), or a display path that downscales 1125×2436 → 1080×2280.
 
 ## 8. Acquisition and derivation steps (on the Linux/WSL box)
 
 1. Download the 20H392 IPSW (§1 URL) into `~/s10e-port/ipsw/`.
-2. Decrypt `OS`/`SystemOS`/`AppOS` with the existing tooling
-   (`tools/b1l/zip-member.py`, `tools/b1l/aea-key.py`, `ipsw fw aea --key-val`).
+2. Extract the members. **20H392 ships no AEA** (unlike 23G90): `Cryptex1,SystemOS`
+   and `Cryptex1,AppOS` are raw APFS containers that `apfs-fuse` mounts directly, and
+   the `OS` member is a UDIF/LZFSE DMG wrapping one `Apple_APFS` partition. Stream the
+   zip members (`zipfile`, handles stored and deflate), then `ipsw disk dmg OS.dmg.aea
+   -r Apple_APFS -o OS.dmg` to get the raw OS partition. `~/s10e-port/02-ios16-extract.sh`
+   does exactly this (no `aea-key.py` / `ipsw fw aea` step).
 3. Read `DeviceTree.d22ap.im4p` for the `[DERIVE]` values (§6).
 4. Re-run `scripts/build-userspace-bootstrap.py` against the 16.7.16 `launchd.plist`.
 5. Rebuild `boot.img` (CI `build-boot.yml`) and confirm XNU boots **without**
@@ -208,3 +230,16 @@ current beyond0lte profile upscales a smaller canvas (880×1912 @2x). Presenting
   work and cannot be done blind.
 - Legal: running iOS on non-Apple hardware violates Apple's EULA; flashing erases
   Android and risks bricking.
+
+## 10. Progress on `ios16-arm64`
+
+- `8b8460d` this plan.
+- `9fd7926` `build-boot.yml` → 20H392 URL + launchd cache key; `b2l-runtime-mode.h` gate.
+- `295f495` D22 identity (DeviceTree.c, B2LPlatformExpert.cpp, display 750×1624, tests).
+- `9e76304` §6a noted the arm64e shim flags.
+- (next) `build-ios-root.sh` reads ipsw-20H392 and the arm64 cache; shim builders → arm64.
+
+Verified against the images on the Linux box: `SystemOS` cache is
+`dyld_shared_cache_arm64` + 42 subfiles (43), zero `_arm64e`; `DeviceTree.d22ap.im4p`
+gives `D22` / `iPhone10,3` / subtype 2436 / product-id `fd079b29…`; the OS volume mounts
+at `root/` with `sbin/launchd` present.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-"""S10e build 28: build HakiOS's AudioServerPlugIn (userspace/audio-plugin, MIT) for iOS 26 arm64e and write the kernel
+"""S10e build 28: build HakiOS's AudioServerPlugIn (userspace/audio-plugin, MIT) for iOS 16 arm64 and write the kernel
 header that carries it (xnu-overlay/bsd/kern/b2l_audio_plugin_payload.h). The kernel publishes it once to
 /System/Library/Audio/Plug-Ins/HAL/HakiosAudio.driver/ (b2l_audio_seed.h), so no SYSTEM image has to be rebuilt.
 Runs on the macOS CI runner (build-boot.yml) with an iOS 26 SDK; --plist-only writes the committed placeholder, with
@@ -31,15 +31,15 @@ if not a.plist_only:
     sdk = subprocess.check_output(['xcrun', '--sdk', 'iphoneos', '--show-sdk-path'], text=True).strip()
     with tempfile.TemporaryDirectory(prefix='b2l-haud-') as td:
         out = Path(td) / 'HakiosAudio'
-        subprocess.run(['xcrun', '--sdk', 'iphoneos', 'clang', '-target', 'arm64e-apple-ios26.0', '-isysroot', sdk, '-O1',
+        subprocess.run(['xcrun', '--sdk', 'iphoneos', 'clang', '-target', 'arm64-apple-ios16.0', '-isysroot', sdk, '-O1',
                         '-Wall', '-bundle', '-framework', 'CoreFoundation', '-I', str(src), '-o', str(out),
                         str(src / 'audio_plugin.c')], check=True)
         subprocess.run(['/usr/bin/codesign', '--force', '--sign', '-', '--identifier', 'com.hakios.audio', str(out)], check=True)
         subprocess.run(['/usr/bin/codesign', '--verify', str(out)], check=True)
         binary = out.read_bytes()
     cputype, subtype, ftype = struct.unpack_from('<III', binary, 4)
-    if cputype != 0x100000c or subtype & 0xffffff != 2 or ftype != 8:
-        raise SystemExit('not an arm64e bundle (MH_BUNDLE)')
+    if cputype != 0x100000c or subtype & 0xffffff == 2 or subtype & 0x80000000 or ftype != 8:
+        raise SystemExit('not a plain arm64 bundle (MH_BUNDLE)')
     if len(binary) > 1024 * 1024:
         raise SystemExit('plug-in too large')
 
