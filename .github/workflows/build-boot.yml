@@ -57,8 +57,11 @@ env:
   LIBDISPATCH_COMMIT: 701f4d1a24ae9c6863901bbbb22624b7d1b87321
   MU_SILICIUM_COMMIT: a8ca6f0d63709a55f66e8f68b0356da4a7cc75d5
   UEFI_OVERLAY_COMMIT: 42412d049040ceafe644eeca21bb8fa650ebf472   # codex/touch-from-8549bfa
+  # Strategy A (docs/plans/arm64-ios16.md): the XNU source, the KDK and SDKVERSION below stay
+  # on xnu-12377 / iOS 26, but the userland and the embedded launchd cache come from the last
+  # arm64 iPhone build, iOS 16.7.16 (iPhone X, 20H392), so b2l_arm64e_compat is not needed.
   KDK_DEFAULT_URL: https://github.com/dortania/KdkSupportPkg/releases/download/25F71/Kernel_Debug_Kit_26.5_build_25F71.dmg
-  IPSW_URL: https://updates.cdn-apple.com/2026SummerFCS/a1dbd14a-9e9d-49b3-9af6-02286d68883f/iPhone17,2_26.6.2_23G90_Restore.ipsw
+  IPSW_URL: https://updates.cdn-apple.com/2025FallFCS/fullrestores/122-77006/1158E502-D76D-4226-AA06-ED5E30CD1111/iPhone10,3,iPhone10,6_16.7.16_20H392_Restore.ipsw
 
 jobs:
   build:
@@ -152,14 +155,14 @@ jobs:
           path: out/kdk
           key: b2l-kdk-25f71-v1
 
-      - name: Restore 23G90 launchd.plist cache
+      - name: Restore 20H392 launchd.plist cache
         id: cache-launchd
         uses: actions/cache/restore@v4
         with:
           path: out/ipsw/launchd.plist
-          key: b2l-launchd-plist-23g90-v1
+          key: b2l-launchd-plist-20h392-v1
 
-      - name: launchd.plist from the 23G90 OS image (first run only)
+      - name: launchd.plist from the 20H392 OS image (first run only)
         if: steps.cache-launchd.outputs.cache-hit != 'true'
         run: |
           mkdir -p out/ipsw
@@ -171,7 +174,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: out/ipsw/launchd.plist
-          key: b2l-launchd-plist-23g90-v1
+          key: b2l-launchd-plist-20h392-v1
 
       - name: Mu-Silicium + beyond2lte overlay + board platform
         run: |
