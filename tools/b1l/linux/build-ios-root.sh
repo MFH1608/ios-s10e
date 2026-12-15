@@ -1,23 +1,25 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
 # Linux/WSL version of tools/b1l/build-ios-root.sh: the 32 GiB case-sensitive Journaled
-# HFS+ iOS 26 root for USERDATA, with the PAC translation of build B1L-0250.
+# HFS+ iOS 16 (20H392, iPhone X) arm64 root for USERDATA. A native arm64 userland needs
+# no B1L-0250 PAC translation: the dyld cache is copied exactly as shipped.
 # Run as root. Touches no phone.
 #
 #   build-ios-root.sh [WORK]       (default WORK=/root/s10e)
 #
-# Needs: WORK/ipsw-23G90/{OS,SystemOS,AppOS}.dmg decrypted (tools/b1l/zip-member.py,
-# tools/b1l/aea-key.py, `ipsw fw aea --key-val`), apfs-fuse, hfsprogs (mkfs.hfsplus,
-# fsck.hfsplus), a kernel with HFS+ (WSL: HFSPLUS_KO=/path/hfsplus.ko), cc, python3.
-# Same steps as the macOS script: hdiutil -> truncate/mkfs.hfsplus/loop mount,
-# APFS attach -> apfs-fuse; copy-tree.py, prepare-ios-root.py and nc-static unchanged.
+# Needs: WORK/ipsw-20H392/{OS,SystemOS,AppOS}.dmg as raw APFS (02-ios16-extract.sh),
+# apfs-fuse, hfsprogs (mkfs.hfsplus, fsck.hfsplus), a kernel with HFS+
+# (WSL: HFSPLUS_KO=/path/hfsplus.ko), cc, python3. 20H392 ships no AEA: the OS is a
+# plain UDIF/LZFSE DMG and the two cryptexes are raw APFS, so no key is fetched.
+# Same steps as the macOS script: truncate/mkfs.hfsplus/loop mount, apfs-fuse;
+# copy-tree.py, prepare-ios-root.py unchanged.
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "run as root" >&2; exit 1; }
 work=${1:-/root/s10e}
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-ipsw="$work/ipsw-23G90"
+ipsw="${IOS_IPSW_DIR:-$work/ipsw-20H392}"
 out="$work/out"
-image="$out/ios26-userdata.hfs.img"
+image="${IOS_ROOT_IMAGE:-$out/ios26-userdata.hfs.img}"
 log="$out/build-ios-root.log"
 nc="$work/bin/nc-static"
 mnt="$work/mnt"
@@ -76,41 +78,31 @@ python3 -I "$repo/scripts/prepare-ios-root.py" "$mnt/root" --dry-run
 python3 -I "$repo/scripts/prepare-ios-root.py" "$mnt/root" --report "$out/prepare-report.json"
 python3 -I "$repo/scripts/prepare-ios-root.py" "$mnt/root" --verify
 
-echo "== 5b/7 PAC translation (B1L-0011/0012/0250)"
-orig="$work/static-work/orig"; tr="$work/static-work/out"
-rm -rf "$tr"; mkdir -p "$orig" "$tr"
-mapfile -t cache < <(ls "$src_sys/System/Library/Caches/com.apple.dyld/"dyld_shared_cache_arm64e* | grep -vE '\.(atlas|symbols)$' | sort -V)
-[[ ${#cache[@]} -eq 84 ]] || { echo "expected 84 cache files, found ${#cache[@]}" >&2; exit 1; }
-for f in "${cache[@]}"; do cmp -s "$f" "$orig/$(basename "$f")" 2>/dev/null || cp "$f" "$orig/"; done
-names=(); for f in "${cache[@]}"; do names+=("$(basename "$f")"); done
-main_first=("$orig/dyld_shared_cache_arm64e"); for n in "${names[@]}"; do [[ $n == dyld_shared_cache_arm64e ]] || main_first+=("$orig/$n"); done
-"$nc" apply "$tr" "${main_first[@]}"
-tr_files=(); for f in "${main_first[@]}"; do tr_files+=("$tr/$(basename "$f")"); done
-# MediaServices objc_release on an error path (B1L-0011): exact targets checked by nop-call.
-"$nc" nop-call "${tr_files[@]}" -- 0x1ae8593f8 0x1b2571fe0
-"$nc" nop-call "${tr_files[@]}" -- 0x1ae85d7f0 0x1b2571ff0
-for n in "${names[@]}"; do "$nc" compare "$orig/$n" "$tr/$n" > "$out/compare-$n.txt" 2>&1 || {
-  echo "compare reported differences for $n (see $out/compare-$n.txt)"; }; done
+echo "== 5b/7 dyld shared cache (arm64, shipped as-is)"
+dyld_dir="$src_sys/System/Library/Caches/com.apple.dyld"
+if find "$dyld_dir" -maxdepth 1 -name 'dyld_shared_cache_arm64e*' -print -quit | grep -q .; then
+  echo "arm64e cache under $dyld_dir; this branch builds the arm64 userland only" >&2
+  exit 1
+fi
+mapfile -t cache < <(find "$dyld_dir" -maxdepth 1 -name 'dyld_shared_cache_arm64*' ! -name '*.atlas' ! -name '*.symbols' | sort -V)
+[[ ${#cache[@]} -ge 40 ]] || { echo "expected >=40 arm64 cache files, found ${#cache[@]}" >&2; exit 1; }
+# An arm64 cache carries no pointer-auth fixups, so there is nothing to rewrite (that
+# was B1L-0250, 23G90/arm64e only). Step 4 already copied it in; confirm the bytes
+# survived copy-tree.py and leave them untouched.
 n=0
-for name in "${names[@]}"; do
-  dst="$mnt/root/$rel/$name"
+for f in "${cache[@]}"; do
+  name=$(basename "$f"); dst="$mnt/root/$rel/$name"
   [[ -f "$dst" ]] || { echo "missing target $name" >&2; exit 1; }
-  cmp -s "$orig/$name" "$dst" || { echo "$name in the image is not the original cache" >&2; exit 1; }
-  meta=$(stat -c '%u:%g %a %i' "$dst")
-  dd if="$tr/$name" of="$dst" bs=4M conv=notrunc status=none
-  cmp -s "$tr/$name" "$dst" || { echo "verify failed: $name" >&2; exit 1; }
-  [[ $(stat -c '%u:%g %a %i' "$dst") == "$meta" ]] || { echo "metadata changed: $name" >&2; exit 1; }
+  cmp -s "$f" "$dst" || { echo "$name in the image is not the shipped cache" >&2; exit 1; }
   n=$((n + 1))
 done
-echo "cache files translated: $n"
-echo "standalone arm64e Mach-O files (outside the cache and /private/var, plus the staged apps), in place"
+echo "arm64 cache files in place: $n"
+echo "standalone Mach-Os (outside the cache, /private/var and the staged apps): arm64, no rewrite"
 macho_files() {
   find "$mnt/root" -xdev -type f -size +8k ! -path '*/com.apple.dyld/*' ! -path "$mnt/root/private/var/*" -print0
   [[ ! -d "$mnt/root/private/var/staged_system_apps" ]] || find "$mnt/root/private/var/staged_system_apps" -xdev -type f -size +8k -print0
 }
-macho_files | xargs -0 "$nc" macho-apply | awk '/^macho-apply|^MACHO|^  /' | sort | uniq -c | sort -rn | head -20
-echo "check: no convertible words left"
-macho_files | xargs -0 "$nc" macho 2>/dev/null | grep -E 'MACHO TOTAL' | sort | uniq -c
+macho_files | xargs -0 "$nc" macho 2>/dev/null | grep -E 'MACHO TOTAL' | sort | uniq -c || true
 
 echo "== 6/7 unmount, initialize the journal (as newfs_hfs does), fsck"
 cleanup; trap - EXIT
