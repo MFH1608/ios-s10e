@@ -378,7 +378,16 @@ STATIC EFI_STATUS B2lBootXnu(EFI_HANDLE ImageHandle)
     Args->video.base |= 1;
     AsciiStrCpyS(Args->command_line, sizeof(Args->command_line),
                 "-v debug=0x14e serial=3 cpus=8 keepsyms=1 -enable_kprintf_spam "
-                "rd=b2l-userdata b2l_root_rw=1 b2l_unsealed_root=1 b2l_arm64e_compat=1 b2l_pacga_siphash=1 b2l_pacga_pair=1 cs_enforcement_disable=1 "
+                /* ios16-arm64 branch (docs/plans/arm64-ios16.md, strategy A): the kernel and the
+                 * userland are plain arm64 (no PAC), so the arm64e stripped-pointer layer is off.
+                 * If b2l_arm64e_compat=1 is left on while the SYSTEM volume is arm64-only,
+                 * b2l_native_cache_before_init() proceeds to measure libcorecrypto inside
+                 * dyld_shared_cache_arm64e, which the 16.7.16 arm64 image does not ship, and panics
+                 * with "B2L native cache: corecrypto image metadata unavailable".
+                 * b2l_native_cache=1 stays: it also opens the SYSTEM HFS that
+                 * b2l_system_file_copy() uses to seed GL, Wi-Fi and Bluetooth, independent of the
+                 * translation cache, which is inert on arm64 (no trap ever produces a translation). */
+                "rd=b2l-userdata b2l_root_rw=1 b2l_unsealed_root=1 cs_enforcement_disable=1 "
                 "launchd_unsecure_cache=1 b2l_system_log=1 b2l_native_cache=1 b2l_diag=1 b2l_userspace_bootstrap=1 exception_log_max_pid=4096 "
                 /* S10e build 18 panicked "Interrupts held disabled timed out: 523 us >= 461 us": the iPhoneOS limit is
                  * 12000 ticks (500 us at Apple's 24 MHz, 461 us at the Exynos 26 MHz), tuned for Apple CPUs at full
