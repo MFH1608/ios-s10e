@@ -48,6 +48,13 @@ b2l_early_putc(char c)
 	unsigned owner = __atomic_load_n(&b2l_panic_owner, __ATOMIC_ACQUIRE);
 	if (owner && owner != b2l_console_cpu()) return;
 	b2l_log_append(c);
+	if (owner) {
+		/* B1L-0224: the log worker is gone once panic takes over, so keep
+		 * the on-disk record current while XNU prints its panic message
+		 * and backtrace through this same console path. */
+		static unsigned panic_bytes;
+		if ((++panic_bytes & 511u) == 0) b2l_log_panic_flush();
+	}
 	if (!b2l_active || (__atomic_load_n(&b2l_gui,__ATOMIC_ACQUIRE) && !owner)) return;
 	if (c == '\r') { b2l_col = 0; return; }
 	if (c == '\n') { b2l_newline(); return; }
@@ -204,6 +211,9 @@ b2l_early_panic(const char *fmt, va_list *args)
     b2l_panic_floor = b2l_row + 2 < b2l_rows / 2 ? b2l_row + 2 : b2l_rows / 2;
     b2l_row = b2l_panic_floor; b2l_col = 0;
     __asm__ volatile("dsb sy" ::: "memory");
+    /* B1L-0224: persist the record now. Panic halts the other CPUs only after
+     * this hook returns, which would strand the ring in RAM and the worker. */
+    b2l_log_panic_flush();
 }
 
 void b2l_early_relocate(uint64_t base)

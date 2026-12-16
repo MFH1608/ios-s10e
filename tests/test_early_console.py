@@ -33,11 +33,14 @@ def main():
 #define B2L_FB_RESERVED_SIZE 0x01400000ULL
 struct video { uint64_t v_baseAddr,v_display,v_rowBytes,v_width,v_height,v_depth; };
 typedef struct { struct video Video; uint64_t memSize; } boot_args;
+typedef unsigned long vm_offset_t;
+vm_offset_t vm_kernel_slide;
 void b2l_early_putc(char c);
 static _Thread_local unsigned long long host_mpidr;
 void b2l_smp_dump(void) { b2l_early_putc('S'); b2l_early_putc('\n'); }
 static uint64_t host_log_count;static unsigned char host_log_last;
 void b2l_log_append(char c){++host_log_count;host_log_last=(unsigned char)c;}
+void b2l_log_panic_flush(void){}
 unsigned char iso_font[256*16];
 static volatile uint32_t *host_framebuffer;
 void b2l_early_putc(char c);

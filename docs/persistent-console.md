@@ -57,7 +57,30 @@ publication. The producer-drop counter is a lower bound if its own bounded
 update contends. Overwritten byte positions appear as sequence truncation/gaps;
 allocated but uncommitted positions have a clear validity bit. A writer that
 resumes after a snapshot was flushed cannot retroactively change that snapshot.
-No complete panic transcript is promised.
+
+## Panic drain (B1L-0224)
+
+`panic_trap_to_debugger()` calls the first-panic hook (`b2l_early_panic`) before
+`ml_panic_trap_to_debugger()` halts the other CPUs, so at that point the worker
+is still alive and the storage mutexes still have running owners. The hook ends
+with `b2l_log_panic_flush()`, which takes the one writer object from the worker
+through the `drain_busy` atomic word and drains the whole ring itself.
+
+Because the first-panic text is appended to the ring through the normal
+`b2l_early_putc` path, this writes the retained panic record: the B2L header,
+`B2L FIRST PANIC`, the frame-pointer `B2L BT`, and the typed `B2L FAULT` /
+`B2L INIT EXIT` / `B2L PANIC FORMAT` fields, plus the per-CPU `b2l_smp_dump`.
+The same console path then forwards XNU's own panic message and backtrace, and
+`b2l_early_putc` flushes again every 512 panic bytes so those survive too with
+no worker.
+
+The writer is shared, not copied: if a worker batch is in flight the flush waits
+for that batch (bounded to two seconds) and skips the drain if it never returns,
+rather than touching the writer concurrently. The drain uses the storage locks
+normally and needs no lock the machine might own. This narrows, but does not
+remove, the "no complete panic transcript" caveat: a panic before native UFS
+initialization, a hard hang that never reaches the panic hook, or a device that
+resets inside the flush can still lose the tail.
 
 ## Disk framing and timing
 
